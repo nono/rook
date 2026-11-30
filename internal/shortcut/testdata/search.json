@@ -1,0 +1,23 @@
+[
+  {
+    "id": 4702,
+    "name": "Batch the stock updates of the nightly job",
+    "type": "bug",
+    "state": {"id": 500000007, "name": "To Do"},
+    "owners": [{"id": "u1", "mention_name": "example-user"}, {"id": "u2", "mention_name": "johndoe"}],
+    "epic": {"id": 58, "name": "Example epic"},
+    "fields": {"Priority": "High", "Technical Area": "Back end"},
+    "app_url": "https://app.shortcut.com/example-ws/story/4702",
+    "updated_at": "2026-11-18T09:17:17.758Z"
+  },
+  {
+    "id": 4655,
+    "name": "Log the slow queries of the reporting API",
+    "type": "feature",
+    "state": {"id": 500000007, "name": "To Do"},
+    "owners": [],
+    "epic": null,
+    "app_url": "https://app.shortcut.com/example-ws/story/4655",
+    "updated_at": "2026-11-10T09:00:00Z"
+  }
+]
