@@ -103,6 +103,8 @@ rook serve                  # or: rook serve --config PATH
 
 Open <http://127.0.0.1:7878/>, type a repo (`example-org/example-repo`) or paste a GitHub URL of the repo or of one of its PRs, and submit. The page of the repo is `/github/example-org/example-repo`. Each page load reads fresh data from GitHub.
 
+With `[shortcut]` areas in the config, <http://127.0.0.1:7878/shortcut> shows the stories, and the home page links to it. Rook runs [scut](https://github.com/nono/scut) at each load of that page: install it and run `scut auth login` first. Without scut in the PATH, rook does not start.
+
 A config with the old `repos` key fails at start: remove the key.
 
 To start rook at login, write `~/.config/systemd/user/rook.service`:
@@ -120,7 +122,7 @@ RestartSec=30
 WantedBy=default.target
 ```
 
-Rook runs `gh` at start, and `git` at each page load. If `gh` or `git` is not in the PATH that `systemctl --user show-environment` gives, add its directory to the unit, for example `Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin`.
+Rook runs `gh` at start, `git` at each page load, and `scut` at each load of the stories page. If `gh`, `git` or `scut` is not in the PATH that `systemctl --user show-environment` gives, add its directory to the unit, for example `Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin`.
 
 If rook cannot start (network or `gh` not ready at login, or an error in the config), it stops and systemd starts it again 30 s later, with no end. For an error that does not go away, such as a bad config, read the cause with `journalctl --user -u rook`, fix it, and run `systemctl --user restart rook`.
 

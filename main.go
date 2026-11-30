@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -24,6 +26,7 @@ import (
 	"github.com/nono/rook/internal/claude"
 	"github.com/nono/rook/internal/config"
 	"github.com/nono/rook/internal/github"
+	"github.com/nono/rook/internal/shortcut"
 	"github.com/nono/rook/internal/web"
 )
 
@@ -37,6 +40,10 @@ var icon []byte
 // loadTimeout limits the GitHub calls and the session scan of one page load.
 // A repo that is slower gets an error banner.
 const loadTimeout = 8 * time.Second
+
+// storiesTimeout limits the scut calls of one load of the stories page. A
+// search of 200 stories takes about 2 s.
+const storiesTimeout = 15 * time.Second
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -87,12 +94,17 @@ func serve(ctx context.Context, cfgPath string) error {
 	}
 	client.Me = me
 	src := newSource(client, "/proc", log.Printf, me, cfg)
+	if len(cfg.Shortcut.Areas) > 0 {
+		if _, err := exec.LookPath("scut"); err != nil {
+			return errors.New("scut is not in the PATH: install it, or remove the [shortcut] areas")
+		}
+	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		return err
 	}
 	log.Printf("rook: http://%s/ (user %s)", ln.Addr(), me)
-	return serveHTTP(ctx, ln, web.NewHandler(src, nil, time.Now, icon))
+	return serveHTTP(ctx, ln, web.NewHandler(src, storiesSource(cfg.Shortcut, scutRunner), time.Now, icon))
 }
 
 // newSource gives the board of a repo at each page load, within loadTimeout,
@@ -122,6 +134,43 @@ func sessionSource(proc string, logf func(format string, args ...any)) app.Sessi
 		s, _ := claude.Find(ctx, proc)
 		return s
 	}
+}
+
+// storiesSource gives the stories page at each load, within storiesTimeout.
+// It gives nil when the config has no areas.
+func storiesSource(cfg config.Shortcut, run shortcut.Runner) web.Stories {
+	if len(cfg.Areas) == 0 {
+		return nil
+	}
+	c := &shortcut.Client{Run: run, Cfg: cfg}
+	return func(ctx context.Context) shortcut.Page {
+		ctx, cancel := context.WithTimeout(ctx, storiesTimeout)
+		defer cancel()
+		return c.Load(ctx, time.Now)
+	}
+}
+
+// scutRunner runs scut and gives its stdout. Its error holds the "error" of
+// the JSON that scut writes to stderr, else the first line of stderr.
+func scutRunner(ctx context.Context, args ...string) ([]byte, error) {
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "scut", args...)
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err == nil {
+		return out, nil
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n")
+	var j struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal([]byte(line), &j) == nil && j.Error != "" {
+		line = j.Error
+	}
+	if line == "" {
+		return nil, fmt.Errorf("scut: %w", err)
+	}
+	return nil, errors.New("scut: " + line)
 }
 
 // serveHTTP serves h on ln until ctx ends. The end of ctx also cancels the

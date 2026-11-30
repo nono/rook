@@ -167,3 +167,72 @@ func TestSessionSource(t *testing.T) {
 		t.Fatalf("no git: sessions nil = %v, logs = %q", s == nil, logs)
 	}
 }
+
+func TestStoriesSourceNil(t *testing.T) {
+	if s := storiesSource(config.Shortcut{}, nil); s != nil {
+		t.Fatal("no areas: want a nil source")
+	}
+}
+
+func TestStoriesSource(t *testing.T) {
+	var deadline time.Time
+	run := func(ctx context.Context, args ...string) ([]byte, error) {
+		if args[0] == "story" {
+			deadline, _ = ctx.Deadline()
+		}
+		switch args[0] {
+		case "whoami":
+			return []byte(`{"mention_name":"example-user"}`), nil
+		case "field":
+			return []byte(`[{"name":"High"}]`), nil
+		}
+		return []byte(`[{"id":1,"name":"x","state":{"name":"To Do"},"updated_at":"2026-11-18T09:00:00Z"}]`), nil
+	}
+	cfg := config.Shortcut{PriorityField: "Priority", Areas: []config.Area{{Name: "A", Query: "q"}}}
+	start := time.Now()
+	p := storiesSource(cfg, run)(context.Background())
+	if len(p.Areas) != 1 || p.Areas[0].Count != 1 || len(p.Errors) != 0 {
+		t.Fatalf("page = %+v", p)
+	}
+	if d := deadline.Sub(start); d <= 0 || d > storiesTimeout+time.Second {
+		t.Fatalf("search deadline in %s, want within %s", d, storiesTimeout)
+	}
+}
+
+// A large search takes about 2 s: the stories page needs more time than GitHub.
+func TestStoriesTimeout(t *testing.T) {
+	if storiesTimeout < 10*time.Second || storiesTimeout > 30*time.Second {
+		t.Fatalf("storiesTimeout = %s, want 10s to 30s", storiesTimeout)
+	}
+}
+
+// fakeScut puts a scut in the PATH that runs script.
+func fakeScut(t *testing.T, script string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "scut"), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestScutRunner(t *testing.T) {
+	fakeScut(t, `echo "$@"`)
+	out, err := scutRunner(context.Background(), "story", "search", `team:x state:"To Do"`)
+	if err != nil || string(out) != "story search team:x state:\"To Do\"\n" {
+		t.Fatalf("out %q, err %v", out, err)
+	}
+}
+
+func TestScutRunnerError(t *testing.T) {
+	fakeScut(t, `echo '{"error":"bad query"}' >&2; echo second >&2; exit 1`)
+	_, err := scutRunner(context.Background(), "whoami")
+	if err == nil || err.Error() != "scut: bad query" {
+		t.Fatalf("err = %v, want the error of the JSON line", err)
+	}
+	fakeScut(t, `echo plain failure >&2; echo second >&2; exit 1`)
+	_, err = scutRunner(context.Background(), "whoami")
+	if err == nil || err.Error() != "scut: plain failure" {
+		t.Fatalf("err = %v, want the first stderr line", err)
+	}
+}
