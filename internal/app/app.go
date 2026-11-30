@@ -1,4 +1,4 @@
-// Package app reads the PRs of all the repos and builds the board.
+// Package app reads the PRs of a repo and builds the board.
 package app
 
 import (
@@ -26,17 +26,14 @@ var sessionTimeout = time.Second
 // Sessions gives the open Claude Code sessions.
 type Sessions func(ctx context.Context) []claude.Session
 
-// Load reads the PRs of all the repos and the sessions in parallel, and builds
-// the board. A repo that fails gives a RepoError; the other repos still show.
-// A nil sessions gives no sessions.
-func Load(ctx context.Context, f Fetcher, sessions Sessions, me string, cfg config.Config, now func() time.Time) board.Board {
-	prs := make([][]github.PR, len(cfg.Repos))
-	errs := make([]error, len(cfg.Repos))
+// Load reads the PRs of repo and the sessions in parallel, and builds the
+// board. A read that fails gives a RepoError. A nil sessions gives no sessions.
+func Load(ctx context.Context, f Fetcher, sessions Sessions, me, repo string, cfg config.Config, now func() time.Time) board.Board {
+	var prs []github.PR
+	var err error
 	var open []claude.Session
 	var wg sync.WaitGroup
-	for i, repo := range cfg.Repos {
-		wg.Go(func() { prs[i], errs[i] = f.OpenPRs(ctx, repo) })
-	}
+	wg.Go(func() { prs, err = f.OpenPRs(ctx, repo) })
 	if sessions != nil {
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(ctx, sessionTimeout)
@@ -46,14 +43,9 @@ func Load(ctx context.Context, f Fetcher, sessions Sessions, me string, cfg conf
 	}
 	wg.Wait()
 
-	var all []github.PR
 	var repoErrs []board.RepoError
-	for i, repo := range cfg.Repos {
-		if errs[i] != nil {
-			repoErrs = append(repoErrs, board.RepoError{Repo: repo, Err: strings.TrimPrefix(errs[i].Error(), repo+": ")})
-			continue
-		}
-		all = append(all, prs[i]...)
+	if err != nil {
+		repoErrs = []board.RepoError{{Repo: repo, Err: strings.TrimPrefix(err.Error(), repo+": ")}}
 	}
 	opts := board.Options{
 		Me:                me,
@@ -61,5 +53,5 @@ func Load(ctx context.Context, f Fetcher, sessions Sessions, me string, cfg conf
 		Ignore:            cfg.IgnoreReviewers,
 		Sessions:          open,
 	}
-	return board.Board{Sections: board.Build(all, opts), Errors: repoErrs, FetchedAt: now(), ShowRepo: len(cfg.Repos) > 1}
+	return board.Board{Sections: board.Build(prs, opts), Errors: repoErrs, FetchedAt: now()}
 }

@@ -37,10 +37,9 @@ func pr(repo string) github.PR {
 	return github.PR{Repo: repo, Number: 1, Author: github.Actor{Login: "other"}, CIState: "SUCCESS", Mergeable: "MERGEABLE"}
 }
 
-func TestLoadKeepsOtherReposWhenOneFails(t *testing.T) {
-	cfg := config.Config{Repos: []string{"o/a", "o/b"}}
-	b := Load(context.Background(), fake{"o/a": {pr("o/a")}}, nil, "me", cfg, func() time.Time { return now })
-	if got := cards(b); len(got) != 1 || got[0].Repo != "o/a" {
+func TestLoadRepoError(t *testing.T) {
+	b := Load(context.Background(), fake{}, nil, "me", "o/b", config.Config{}, func() time.Time { return now })
+	if got := cards(b); len(got) != 0 {
 		t.Fatalf("cards = %+v", got)
 	}
 	if len(b.Errors) != 1 || b.Errors[0].Repo != "o/b" || !strings.Contains(b.Errors[0].Err, "boom") {
@@ -55,19 +54,9 @@ func (prefixed) OpenPRs(_ context.Context, repo string) ([]github.PR, error) {
 }
 
 func TestLoadErrorNamesRepoOnce(t *testing.T) {
-	b := Load(context.Background(), prefixed{}, nil, "me", config.Config{Repos: []string{"o/b"}}, time.Now)
+	b := Load(context.Background(), prefixed{}, nil, "me", "o/b", config.Config{}, time.Now)
 	if len(b.Errors) != 1 || b.Errors[0].Err != "boom" {
 		t.Fatalf("errors = %+v", b.Errors)
-	}
-}
-
-func TestLoadShowRepo(t *testing.T) {
-	f := fake{"o/a": {pr("o/a")}, "o/b": {pr("o/b")}}
-	if two := Load(context.Background(), f, nil, "me", config.Config{Repos: []string{"o/a", "o/b"}}, time.Now); !two.ShowRepo {
-		t.Error("two repos: ShowRepo false")
-	}
-	if one := Load(context.Background(), f, nil, "me", config.Config{Repos: []string{"o/a"}}, time.Now); one.ShowRepo {
-		t.Error("one repo: ShowRepo true")
 	}
 }
 
@@ -75,19 +64,19 @@ func TestLoadOptions(t *testing.T) {
 	p := pr("o/a")
 	p.Title = "[sc-5] X"
 	p.Reviews = []github.Review{{Author: github.Actor{Login: "rabbit"}, State: "COMMENTED"}}
-	cfg := config.Config{Repos: []string{"o/a"}, ShortcutWorkspace: "ws", IgnoreReviewers: []string{"rabbit"}}
-	c := cards(Load(context.Background(), fake{"o/a": {p}}, nil, "me", cfg, time.Now))[0]
+	cfg := config.Config{ShortcutWorkspace: "ws", IgnoreReviewers: []string{"rabbit"}}
+	c := cards(Load(context.Background(), fake{"o/a": {p}}, nil, "me", "o/a", cfg, time.Now))[0]
 	if c.StoryURL != "https://app.shortcut.com/ws/story/5" || len(c.Reviewers) != 0 || c.Mine {
 		t.Fatalf("card = %+v", c)
 	}
 	p.Author.Login = "me"
-	if c := cards(Load(context.Background(), fake{"o/a": {p}}, nil, "me", cfg, time.Now))[0]; !c.Mine {
+	if c := cards(Load(context.Background(), fake{"o/a": {p}}, nil, "me", "o/a", cfg, time.Now))[0]; !c.Mine {
 		t.Fatalf("my PR: card = %+v", c)
 	}
 }
 
 func TestLoadFetchedAt(t *testing.T) {
-	b := Load(context.Background(), fake{}, nil, "me", config.Config{Repos: []string{"o/a"}}, func() time.Time { return now })
+	b := Load(context.Background(), fake{}, nil, "me", "o/a", config.Config{}, func() time.Time { return now })
 	if !b.FetchedAt.Equal(now) {
 		t.Fatalf("FetchedAt = %s", b.FetchedAt)
 	}
@@ -110,15 +99,6 @@ func (b *blocking) OpenPRs(_ context.Context, repo string) ([]github.PR, error) 
 	}
 }
 
-func TestLoadParallel(t *testing.T) {
-	f := &blocking{}
-	f.started.Add(2)
-	b := Load(context.Background(), f, nil, "me", config.Config{Repos: []string{"o/a", "o/b"}}, time.Now)
-	if len(b.Errors) != 0 {
-		t.Fatalf("errors = %+v", b.Errors)
-	}
-}
-
 func TestLoadUsesSessions(t *testing.T) {
 	p := pr("o/a")
 	p.Author.Login = "me"
@@ -127,7 +107,7 @@ func TestLoadUsesSessions(t *testing.T) {
 	sessions := func(context.Context) []claude.Session {
 		return []claude.Session{{Dir: "/w", Repo: "o/a", Branch: "x"}}
 	}
-	b := Load(context.Background(), fake{"o/a": {p}}, sessions, "me", config.Config{Repos: []string{"o/a"}}, time.Now)
+	b := Load(context.Background(), fake{"o/a": {p}}, sessions, "me", "o/a", config.Config{}, time.Now)
 	wip := b.Sections[1]
 	if wip.Group != board.WIP || len(wip.Cards) != 1 || len(wip.Cards[0].SessionDirs) != 1 || wip.Cards[0].SessionDirs[0] != "/w" {
 		t.Fatalf("WIP section = %+v", wip)
@@ -143,7 +123,7 @@ func TestLoadSessionsInParallel(t *testing.T) {
 		parallel = err == nil
 		return nil
 	}
-	b := Load(context.Background(), f, sessions, "me", config.Config{Repos: []string{"o/a"}}, time.Now)
+	b := Load(context.Background(), f, sessions, "me", "o/a", config.Config{}, time.Now)
 	if len(b.Errors) != 0 || !parallel {
 		t.Fatalf("errors = %+v, parallel = %v", b.Errors, parallel)
 	}
@@ -159,7 +139,7 @@ func TestLoadSessionsDeadline(t *testing.T) {
 	}
 	done := make(chan board.Board)
 	go func() {
-		done <- Load(context.Background(), fake{"o/a": {pr("o/a")}}, sessions, "me", config.Config{Repos: []string{"o/a"}}, time.Now)
+		done <- Load(context.Background(), fake{"o/a": {pr("o/a")}}, sessions, "me", "o/a", config.Config{}, time.Now)
 	}()
 	select {
 	case b := <-done:

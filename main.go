@@ -1,4 +1,5 @@
-// Command rook serves a dashboard of the open PRs of some GitHub repos.
+// Command rook serves a dashboard of the open PRs of a GitHub repo, one page
+// per repo.
 package main
 
 import (
@@ -34,8 +35,7 @@ const usage = "usage: rook serve [--config PATH]"
 var icon []byte
 
 // loadTimeout limits the GitHub calls and the session scan of one page load.
-// A repo that is slower gets an error banner, and the page shows the other
-// repos.
+// A repo that is slower gets an error banner.
 const loadTimeout = 8 * time.Second
 
 func main() {
@@ -95,14 +95,14 @@ func serve(ctx context.Context, cfgPath string) error {
 	return serveHTTP(ctx, ln, web.NewHandler(src, time.Now, icon))
 }
 
-// newSource gives the board of each page load, within loadTimeout, with the
-// Claude Code sessions of the processes in proc.
+// newSource gives the board of a repo at each page load, within loadTimeout,
+// with the Claude Code sessions of the processes in proc.
 func newSource(f app.Fetcher, proc string, logf func(format string, args ...any), me string, cfg config.Config) web.Source {
 	sessions := sessionSource(proc, logf)
-	return func(ctx context.Context) board.Board {
+	return func(ctx context.Context, repo string) board.Board {
 		ctx, cancel := context.WithTimeout(ctx, loadTimeout)
 		defer cancel()
-		return app.Load(ctx, f, sessions, me, cfg, time.Now)
+		return app.Load(ctx, f, sessions, me, repo, cfg, time.Now)
 	}
 }
 

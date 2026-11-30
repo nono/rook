@@ -95,7 +95,6 @@ type Board struct {
 	Sections  []Section
 	Errors    []RepoError
 	FetchedAt time.Time
-	ShowRepo  bool // more than one repo: each card shows its repo
 }
 
 // Options are the inputs of the rules other than the PRs.
@@ -243,8 +242,8 @@ func storyID(title, branch string) (id, cleanTitle string) {
 	return "", title
 }
 
-// sessionDirs gives the directories of the sessions on the repo (configured or
-// current name) and head branch of the PR. GitHub repo names do not depend on
+// sessionDirs gives the directories of the sessions on the repo (URL or current
+// name) and head branch of the PR. GitHub repo names do not depend on
 // case; git branch names do.
 // A fork PR has none: its head branch is not in the repo of the session.
 func sessionDirs(pr github.PR, sessions []claude.Session) []string {

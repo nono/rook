@@ -52,20 +52,94 @@ func sampleBoard(title string) board.Board {
 	return board.Board{Sections: secs, Errors: []board.RepoError{{Repo: "o/x", Err: "boom"}}, FetchedAt: now}
 }
 
-func get(t *testing.T, b board.Board, method, path string) (int, string) {
+// serve runs a request on the handler. It gives the response and the repos
+// that the source got.
+func serve(t *testing.T, b board.Board, method, path string) (*httptest.ResponseRecorder, []string) {
 	t.Helper()
-	h := NewHandler(func(context.Context) board.Board { return b }, func() time.Time { return now }, testIcon)
+	var repos []string
+	src := func(_ context.Context, repo string) board.Board { repos = append(repos, repo); return b }
+	h := NewHandler(src, func() time.Time { return now }, testIcon)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(method, path, nil)
 	req.Host = "127.0.0.1:7878"
 	h.ServeHTTP(rec, req)
+	return rec, repos
+}
+
+func get(t *testing.T, b board.Board, method, path string) (int, string) {
+	t.Helper()
+	rec, _ := serve(t, b, method, path)
 	body, _ := io.ReadAll(rec.Body)
 	return rec.Code, string(body)
 }
 
+func TestHome(t *testing.T) {
+	rec, repos := serve(t, sampleBoard("x"), http.MethodGet, "/")
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || len(repos) != 0 {
+		t.Fatalf("status = %d, source called with %q", rec.Code, repos)
+	}
+	for _, want := range []string{`<form action="/" method="get">`, `name="repo"`, "<title>Rook</title>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body does not contain %q", want)
+		}
+	}
+	if strings.Contains(body, `id="g-`) || strings.Contains(body, `class="err"`) {
+		t.Error("home page shows groups or an error")
+	}
+	if rec.Header().Get("Cache-Control") != "" {
+		t.Error("home page has Cache-Control")
+	}
+}
+
+func TestHomeRedirect(t *testing.T) {
+	for in, want := range map[string]string{
+		"o/r": "/github/o/r",
+		"https%3A%2F%2Fgithub.com%2Fexample-org%2Fexample-repo%2Fpull%2F5": "/github/example-org/example-repo",
+	} {
+		rec, _ := serve(t, sampleBoard("x"), http.MethodGet, "/?repo="+in)
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != want {
+			t.Errorf("repo=%s: status %d, Location %q; want 303 %q", in, rec.Code, rec.Header().Get("Location"), want)
+		}
+	}
+}
+
+func TestHomeBadInput(t *testing.T) {
+	for _, in := range []string{"", "gitlab.com%2Fo%2Fr", "o%2F..", "%3Cb%3E%2Fx"} {
+		rec, repos := serve(t, sampleBoard("x"), http.MethodGet, "/?repo="+in)
+		body := rec.Body.String()
+		if rec.Code != http.StatusBadRequest || len(repos) != 0 {
+			t.Errorf("repo=%s: status %d, source called with %q", in, rec.Code, repos)
+		}
+		if !strings.Contains(body, `name="repo"`) || !strings.Contains(body, `class="err"`) {
+			t.Errorf("repo=%s: no form or no error", in)
+		}
+		if strings.Contains(body, "<b>") {
+			t.Errorf("repo=%s: input is not escaped", in)
+		}
+	}
+}
+
+func TestRepoPage(t *testing.T) {
+	rec, repos := serve(t, sampleBoard("x"), http.MethodGet, "/github/example-org/example-repo")
+	if rec.Code != http.StatusOK || len(repos) != 1 || repos[0] != "example-org/example-repo" {
+		t.Fatalf("status = %d, source called with %q", rec.Code, repos)
+	}
+}
+
+func TestRepoPageBadName(t *testing.T) {
+	// ServeMux cleans "/github/o/.." before the route: test the escaped form.
+	for _, path := range []string{"/github/o/%2E%2E", "/github/o/r!", "/github/o/r/x", "/github/o", "/github/o/r/"} {
+		rec, repos := serve(t, sampleBoard("x"), http.MethodGet, path)
+		if rec.Code != http.StatusNotFound || len(repos) != 0 {
+			t.Errorf("%s: status %d, source called with %q", path, rec.Code, repos)
+		}
+	}
+}
+
 func TestPageOrderAndContent(t *testing.T) {
 	b := sampleBoard("Do it")
-	code, body := get(t, b, http.MethodGet, "/")
+	code, body := get(t, b, http.MethodGet, "/github/o/r")
 	if code != 200 {
 		t.Fatalf("status = %d", code)
 	}
@@ -79,7 +153,7 @@ func TestPageOrderAndContent(t *testing.T) {
 		last = i
 	}
 	if strings.Contains(body, `class="repo"`) {
-		t.Error("one repo: the card must not show the repo name")
+		t.Error("the card must not show the repo name")
 	}
 	for _, want := range []string{
 		`href="https://app.shortcut.com/ws/story/9"`,
@@ -91,6 +165,7 @@ func TestPageOrderAndContent(t *testing.T) {
 		"background:#c2410c",
 		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">`,
 		"Data from " + now.Local().Format("2006-01-02 15:04:05"),
+		"<title>o/r · Rook</title>", `<a href="/">Rook</a>`,
 		"dave: review dismissed",
 	} {
 		if !strings.Contains(body, want) {
@@ -102,7 +177,7 @@ func TestPageOrderAndContent(t *testing.T) {
 func TestPageStoryWithoutURL(t *testing.T) {
 	b := sampleBoard("Do it")
 	b.Sections[0].Cards[0].StoryURL = ""
-	_, body := get(t, b, http.MethodGet, "/")
+	_, body := get(t, b, http.MethodGet, "/github/o/r")
 	if !strings.Contains(body, "sc-9") || strings.Contains(body, "app.shortcut.com") {
 		t.Fatal("story without URL should show as plain text")
 	}
@@ -111,15 +186,14 @@ func TestPageStoryWithoutURL(t *testing.T) {
 func TestPageMine(t *testing.T) {
 	b := sampleBoard("Do it")
 	b.Sections[0].Cards[0].Mine = true
-	b.ShowRepo = true
-	_, body := get(t, b, http.MethodGet, "/")
-	if !strings.Contains(body, "mine") || !strings.Contains(body, `<div class="repo">o/r</div>`) {
-		t.Fatal("mine card should say mine and show the repo")
+	_, body := get(t, b, http.MethodGet, "/github/o/r")
+	if !strings.Contains(body, "mine") {
+		t.Fatal("mine card should say mine")
 	}
 }
 
 func TestPageEscapesTitle(t *testing.T) {
-	_, body := get(t, sampleBoard("<script>alert(1)</script>"), http.MethodGet, "/")
+	_, body := get(t, sampleBoard("<script>alert(1)</script>"), http.MethodGet, "/github/o/r")
 	if strings.Contains(body, "<script>alert(1)") || !strings.Contains(body, "&lt;script&gt;") {
 		t.Fatal("title is not escaped")
 	}
@@ -127,7 +201,7 @@ func TestPageEscapesTitle(t *testing.T) {
 
 // DNS rebinding: a page on another domain that resolves to 127.0.0.1 must not read the board.
 func TestRejectsForeignHost(t *testing.T) {
-	h := NewHandler(func(context.Context) board.Board { return sampleBoard("x") }, func() time.Time { return now }, testIcon)
+	h := NewHandler(func(context.Context, string) board.Board { return sampleBoard("x") }, func() time.Time { return now }, testIcon)
 	for host, want := range map[string]int{
 		"evil.example:7878": http.StatusMisdirectedRequest,
 		"evil.example":      http.StatusMisdirectedRequest,
@@ -135,12 +209,17 @@ func TestRejectsForeignHost(t *testing.T) {
 		"localhost:7878":    http.StatusOK,
 		"[::1]:7878":        http.StatusOK,
 	} {
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
-		req.Host = host
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if rec.Code != want {
-			t.Errorf("Host %q: status %d, want %d", host, rec.Code, want)
+		for _, path := range []string{"/", "/github/o/r", "/?repo=o/r"} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Host = host
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if path == "/?repo=o/r" && want == http.StatusOK {
+				want = http.StatusSeeOther
+			}
+			if rec.Code != want {
+				t.Errorf("Host %q, %s: status %d, want %d", host, path, rec.Code, want)
+			}
 		}
 	}
 }
@@ -152,14 +231,17 @@ func TestNotFound(t *testing.T) {
 }
 
 func TestMethodNotAllowed(t *testing.T) {
-	if code, _ := get(t, sampleBoard("x"), http.MethodPost, "/"); code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d", code)
+	for _, path := range []string{"/", "/github/o/r", "/favicon.svg"} {
+		rec, repos := serve(t, sampleBoard("x"), http.MethodPost, path)
+		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" || len(repos) != 0 {
+			t.Errorf("POST %s: status %d, Allow %q", path, rec.Code, rec.Header().Get("Allow"))
+		}
 	}
 }
 
 func TestPageIsNotCached(t *testing.T) {
-	h := NewHandler(func(context.Context) board.Board { return sampleBoard("x") }, func() time.Time { return now }, testIcon)
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	h := NewHandler(func(context.Context, string) board.Board { return sampleBoard("x") }, func() time.Time { return now }, testIcon)
+	req := httptest.NewRequest(http.MethodGet, "/github/o/r", nil)
 	req.Host = "127.0.0.1:7878"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -193,8 +275,10 @@ func TestCardLinkCoversCard(t *testing.T) {
 }
 
 func TestHead(t *testing.T) {
-	if code, _ := get(t, sampleBoard("x"), http.MethodHead, "/"); code != http.StatusOK {
-		t.Fatalf("HEAD / status = %d, want 200", code)
+	for _, path := range []string{"/", "/github/o/r"} {
+		if code, _ := get(t, sampleBoard("x"), http.MethodHead, path); code != http.StatusOK {
+			t.Errorf("HEAD %s status = %d, want 200", path, code)
+		}
 	}
 }
 
@@ -225,7 +309,7 @@ func TestLabelTones(t *testing.T) {
 	} {
 		b := sampleBoard("x")
 		b.Sections[0].Cards[0].Labels = []string{label}
-		_, body := get(t, b, http.MethodGet, "/")
+		_, body := get(t, b, http.MethodGet, "/github/o/r")
 		if !strings.Contains(body, `<span class="lab `+want+`">`+template.HTMLEscapeString(label)+`</span>`) {
 			t.Errorf("label %q: want tone %s", label, want)
 		}
@@ -233,7 +317,7 @@ func TestLabelTones(t *testing.T) {
 }
 
 func TestFavicon(t *testing.T) {
-	h := NewHandler(func(context.Context) board.Board { return sampleBoard("x") }, func() time.Time { return now }, testIcon)
+	h := NewHandler(func(context.Context, string) board.Board { return sampleBoard("x") }, func() time.Time { return now }, testIcon)
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		req := httptest.NewRequest(method, "/favicon.svg", nil)
 		req.Host = "127.0.0.1:7878"
@@ -261,7 +345,7 @@ func TestClaudeLogo(t *testing.T) {
 	second.Number = 2
 	b.Sections[0].Cards[0].SessionDirs = []string{"/w/1", "/w/2"}
 	b.Sections[0].Cards = append(b.Sections[0].Cards, second)
-	_, body := get(t, b, http.MethodGet, "/")
+	_, body := get(t, b, http.MethodGet, "/github/o/r")
 	if n := strings.Count(body, `class="claude"`); n != 1 {
 		t.Fatalf("%d Claude logos, want 1", n)
 	}
@@ -287,7 +371,7 @@ func TestClaudeLogoInEachGroup(t *testing.T) {
 	for i := range b.Sections {
 		b.Sections[i].Cards = []board.Card{card}
 	}
-	_, body := get(t, b, http.MethodGet, "/")
+	_, body := get(t, b, http.MethodGet, "/github/o/r")
 	for _, sec := range b.Sections {
 		start := strings.Index(body, `id="g-`+string(sec.Group)+`"`)
 		rest := body[start+1:]
@@ -309,7 +393,7 @@ func TestCodeRabbitLogo(t *testing.T) {
 		c.Number, c.CodeRabbitThreads = i+1, n
 		b.Sections[0].Cards = append(b.Sections[0].Cards, c)
 	}
-	_, body := get(t, b, http.MethodGet, "/")
+	_, body := get(t, b, http.MethodGet, "/github/o/r")
 	if n := strings.Count(body, `class="coderabbit"`); n != 2 {
 		t.Fatalf("%d CodeRabbit logos, want 2", n)
 	}
@@ -339,7 +423,7 @@ func TestCodeRabbitAfterClaude(t *testing.T) {
 	b := sampleBoard("Do it")
 	b.Sections[0].Cards[0].SessionDirs = []string{"/w"}
 	b.Sections[0].Cards[0].CodeRabbitThreads = 2
-	_, body := get(t, b, http.MethodGet, "/")
+	_, body := get(t, b, http.MethodGet, "/github/o/r")
 	cl, cr := strings.Index(body, `class="claude"`), strings.Index(body, `class="coderabbit"`)
 	if cl < 0 || cr < cl {
 		t.Errorf("Claude logo at %d, CodeRabbit logo at %d: want the Claude logo first", cl, cr)

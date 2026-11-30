@@ -146,7 +146,7 @@ func TestNewSourceFindsSessions(t *testing.T) {
 	}
 	p := github.PR{Repo: "o/a", Number: 1, HeadRefName: "x", Author: github.Actor{Login: "me"}, CIState: "SUCCESS", Mergeable: "MERGEABLE",
 		RequestedUsers: []github.Actor{{Login: "alice"}}}
-	b := newSource(fetcher{p}, proc, t.Logf, "me", config.Config{Repos: []string{"o/a"}})(context.Background())
+	b := newSource(fetcher{p}, proc, t.Logf, "me", config.Config{})(context.Background(), "o/a")
 	if wip := b.Sections[1]; wip.Group != board.WIP || len(wip.Cards) != 1 || !slices.Equal(wip.Cards[0].SessionDirs, []string{dir}) {
 		t.Fatalf("WIP = %+v", wip)
 	}

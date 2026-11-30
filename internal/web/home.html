@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rook</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 20px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff; color: #1f2937; -webkit-font-smoothing: antialiased; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  .err { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; font-size: 14px; max-width: 480px; text-wrap: pretty; }
+  form { display: flex; gap: 8px; max-width: 480px; }
+  input { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 6px 10px; border: 0; border-radius: 6px; box-shadow: 0 0 0 1px oklch(0 0 0 / .18); }
+  input:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+  button { font: inherit; font-size: 14px; padding: 6px 14px; border: 0; border-radius: 6px; background: #fff; cursor: pointer; box-shadow: 0 0 0 1px oklch(0 0 0 / .12), 0 1px 2px -1px oklch(0 0 0 / .12), 0 2px 4px 0 oklch(0 0 0 / .04); transition: background-color 150ms ease-out, scale 150ms ease-out; }
+  button:hover { background: #f3f4f6; }
+  button:active { scale: .96; }
+</style>
+</head>
+<body>
+<h1>Rook</h1>
+{{if .Err}}<div class="err">{{.Err}}</div>
+{{end}}
+<form action="/" method="get">
+  <input name="repo" required autofocus spellcheck="false" autocomplete="off" aria-label="Repo" placeholder="owner/name or GitHub URL">
+  <button type="submit">Open</button>
+</form>
+</body>
+</html>

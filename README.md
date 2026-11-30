@@ -1,6 +1,6 @@
 # Rook
 
-Rook is a local web page that sorts the open pull requests of some GitHub repos into five groups. It tells you what to do next and what waits for someone else.
+Rook is a local web page that sorts the open pull requests of a GitHub repo into five groups. Each repo has its own page. It tells you what to do next and what waits for someone else.
 
 ## Groups
 
@@ -36,12 +36,9 @@ Rook reads the GitHub token from `gh auth token`. Log in with `gh auth login` fi
 
 ## Config
 
-Write `~/.config/rook/config.toml`:
+Write `~/.config/rook/config.toml`. All the keys are optional, but the file must exist.
 
 ```toml
-# Required: the repos to show.
-repos = ["example-org/example-repo"]
-
 # Optional. Default "127.0.0.1:7878". Rook accepts only a loopback address.
 listen = "127.0.0.1:7878"
 
@@ -58,7 +55,9 @@ ignore_reviewers = []
 rook serve                  # or: rook serve --config PATH
 ```
 
-Open <http://127.0.0.1:7878/>. Each page load reads fresh data from GitHub.
+Open <http://127.0.0.1:7878/>, type a repo (`example-org/example-repo`) or paste a GitHub URL of the repo or of one of its PRs, and submit. The page of the repo is `/github/example-org/example-repo`. Each page load reads fresh data from GitHub.
+
+A config with the old `repos` key fails at start: remove the key.
 
 To start rook at login, write `~/.config/systemd/user/rook.service`:
 

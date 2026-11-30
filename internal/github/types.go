@@ -24,7 +24,7 @@ type Review struct {
 
 // PR is an open pull request.
 type PR struct {
-	Repo        string // "owner/name", as configured
+	Repo        string // "owner/name", as the page URL gives it
 	CurrentRepo string // "owner/name" as GitHub gives it now (it follows renames)
 	Number      int
 	Title       string

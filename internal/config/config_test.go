@@ -31,7 +31,6 @@ func mustFail(t *testing.T, content, want string) {
 func TestLoadFull(t *testing.T) {
 	cfg, err := Load(write(t, `
 listen = "127.0.0.1:9000"
-repos = ["o/a", "o/b"]
 shortcut_workspace = "ws"
 ignore_reviewers = ["rabbit"]
 `))
@@ -40,7 +39,6 @@ ignore_reviewers = ["rabbit"]
 	}
 	want := Config{
 		Listen:            "127.0.0.1:9000",
-		Repos:             []string{"o/a", "o/b"},
 		ShortcutWorkspace: "ws",
 		IgnoreReviewers:   []string{"rabbit"},
 	}
@@ -50,7 +48,7 @@ ignore_reviewers = ["rabbit"]
 }
 
 func TestLoadDefaultListen(t *testing.T) {
-	cfg, err := Load(write(t, `repos = ["a/b"]`))
+	cfg, err := Load(write(t, ``))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,28 +58,19 @@ func TestLoadDefaultListen(t *testing.T) {
 }
 
 func TestLoadRejectsUnknownKey(t *testing.T) {
-	mustFail(t, "repos = [\"a/b\"]\nrepo = [\"a/b\"]", "unknown keys: repo")
+	mustFail(t, "repo = [\"a/b\"]", "unknown keys: repo")
 }
 
-func TestLoadRejectsDuplicateRepo(t *testing.T) {
-	mustFail(t, `repos = ["o/a", "O/A"]`, `"O/A"`)
-}
-
-func TestLoadRejectsNoRepos(t *testing.T) {
-	mustFail(t, ``, "repos")
-}
-
-func TestLoadRejectsBadRepo(t *testing.T) {
-	for _, bad := range []string{"a", "a/", "/b", "a/b/c"} {
-		mustFail(t, `repos = ["`+bad+`"]`, `"`+bad+`"`)
-	}
+// The repos key is gone: each repo has its own page.
+func TestLoadRejectsOldRepos(t *testing.T) {
+	mustFail(t, `repos = ["o/a"]`, "unknown keys: repos")
 }
 
 func TestLoadRejectsNonLoopback(t *testing.T) {
-	mustFail(t, "repos = [\"a/b\"]\nlisten = \"0.0.0.0:7878\"", "loopback")
-	mustFail(t, "repos = [\"a/b\"]\nlisten = \":7878\"", "loopback")
+	mustFail(t, "listen = \"0.0.0.0:7878\"", "loopback")
+	mustFail(t, "listen = \":7878\"", "loopback")
 	for _, ok := range []string{"localhost:1", "127.0.0.1:1", "[::1]:1"} {
-		if _, err := Load(write(t, "repos = [\"a/b\"]\nlisten = \""+ok+"\"")); err != nil {
+		if _, err := Load(write(t, "listen = \""+ok+"\"")); err != nil {
 			t.Errorf("listen %q: %v", ok, err)
 		}
 	}

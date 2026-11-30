@@ -20,8 +20,12 @@ import (
 //go:embed page.html
 var pageHTML string
 
-// Source gives the board to show. It is called at each page load.
-type Source func(ctx context.Context) board.Board
+//go:embed home.html
+var homeHTML string
+
+// Source gives the board of a repo, "owner/name". It is called at each page
+// load.
+type Source func(ctx context.Context, repo string) board.Board
 
 type groupStyle struct{ Name, Hint, Color string }
 
@@ -66,42 +70,69 @@ func loopbackHost(host string) bool {
 	return loopback.Host(host)
 }
 
-// NewHandler serves the page at "/" and the SVG icon at "/favicon.svg", to
-// loopback hosts only.
+// NewHandler serves, to loopback hosts only:
+//   - "/": a form to type a repo. With a "repo" query parameter, it redirects
+//     to the page of that repo.
+//   - "/github/{owner}/{repo}": the board of the repo.
+//   - "/favicon.svg": the SVG icon.
 func NewHandler(src Source, now func() time.Time, icon []byte) http.Handler {
-	tmpl := template.Must(template.New("page").Funcs(template.FuncMap{
+	page := template.Must(template.New("page").Funcs(template.FuncMap{
 		"age":       func(t time.Time) string { return shortAge(now().Sub(t)) },
 		"group":     func(g board.Group) groupStyle { return groupStyles[g] },
 		"tone":      func(label string) string { return cmp.Or(labelTones[label], "gry") },
 		"stateWord": func(s board.ReviewerState) string { return stateWords[s] },
 	}).Parse(pageHTML))
+	home := template.Must(template.New("home").Parse(homeHTML))
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		if !r.URL.Query().Has("repo") {
+			render(w, http.StatusOK, home, struct{ Err string }{})
+			return
+		}
+		in := r.URL.Query().Get("repo")
+		owner, name, ok := parseRepo(in)
+		if !ok {
+			render(w, http.StatusBadRequest, home, struct{ Err string }{fmt.Sprintf("want \"owner/name\" or a GitHub URL: %q", in)})
+			return
+		}
+		http.Redirect(w, r, "/github/"+owner+"/"+name, http.StatusSeeOther)
+	})
+	mux.HandleFunc("GET /github/{owner}/{repo}", func(w http.ResponseWriter, r *http.Request) {
+		owner, name := r.PathValue("owner"), r.PathValue("repo")
+		if !validPart(owner) || !validPart(name) {
+			http.NotFound(w, r)
+			return
+		}
+		repo := owner + "/" + name
+		w.Header().Set("Cache-Control", "no-store") // each load must read fresh data
+		render(w, http.StatusOK, page, struct {
+			Repo string
+			board.Board
+		}{repo, src(r.Context(), repo)})
+	})
+	mux.HandleFunc("GET /favicon.svg", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/svg+xml")
+		_, _ = w.Write(icon)
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !loopbackHost(r.Host) {
 			http.Error(w, "rook serves only loopback hosts", http.StatusMisdirectedRequest)
 			return
 		}
-		if r.URL.Path != "/" && r.URL.Path != "/favicon.svg" {
-			http.NotFound(w, r)
-			return
-		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		if r.URL.Path == "/favicon.svg" {
-			w.Header().Set("Content-Type", "image/svg+xml")
-			_, _ = w.Write(icon)
-			return
-		}
-		var buf bytes.Buffer
-		if err := tmpl.Execute(&buf, src(r.Context())); err != nil {
-			log.Printf("render: %v", err)
-			http.Error(w, "render error", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store") // each load must read fresh data
-		_, _ = w.Write(buf.Bytes())
+		mux.ServeHTTP(w, r)
 	})
+}
+
+// render writes the HTML of tmpl with data, with the status code.
+func render(w http.ResponseWriter, code int, tmpl *template.Template, data any) {
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, data); err != nil {
+		log.Printf("render: %v", err)
+		http.Error(w, "render error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	_, _ = w.Write(buf.Bytes())
 }

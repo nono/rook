@@ -2,7 +2,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -20,7 +19,6 @@ const defaultListen = "127.0.0.1:7878"
 // Config is the content of the config file.
 type Config struct {
 	Listen            string   `toml:"listen"`
-	Repos             []string `toml:"repos"`
 	ShortcutWorkspace string   `toml:"shortcut_workspace"`
 	IgnoreReviewers   []string `toml:"ignore_reviewers"`
 }
@@ -58,22 +56,6 @@ func Load(path string) (Config, error) {
 }
 
 func (c Config) check() error {
-	if len(c.Repos) == 0 {
-		return errors.New(`repos is empty: give at least one "owner/name"`)
-	}
-	seen := map[string]bool{}
-	for _, r := range c.Repos {
-		owner, name, ok := strings.Cut(r, "/")
-		if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
-			return fmt.Errorf("repo %q: want \"owner/name\"", r)
-		}
-		// GitHub repo names do not depend on case.
-		key := strings.ToLower(r)
-		if seen[key] {
-			return fmt.Errorf("repo %q: listed twice", r)
-		}
-		seen[key] = true
-	}
 	host, _, err := net.SplitHostPort(c.Listen)
 	if err != nil {
 		return fmt.Errorf("listen %q: %w", c.Listen, err)
