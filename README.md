@@ -47,7 +47,39 @@ shortcut_workspace = "example-ws"
 
 # Optional: logins that are not persons (bots that show as users).
 ignore_reviewers = []
+
+# Optional: the stories page at /shortcut. Without areas, the page is off.
+[shortcut]
+# Optional. Default "Priority". The custom field that gives the priority.
+priority_field = "Priority"
+
+[[shortcut.areas]]
+name   = "Priority"                                  # required, unique
+query  = 'team:example-team technical-area:"back end"' # required, a Shortcut search
+states = ["Backlog", "To Do"]                        # optional: one search for each state
+has    = ["Priority"]                                # optional: fields that must have a value
+sort   = ["priority"]                                # optional: "priority" and "state"
+
+[[shortcut.areas]]
+name    = "To categorize"
+query   = "team:example-team"
+states  = ["Backlog", "To Do"]
+has     = ["Priority"]
+missing = ["Technical Area"]                         # optional: fields that must have no value
+
+[[shortcut.areas]]
+name   = "In progress"
+query  = "owner:example-user"
+states = ["In Progress", "In Review"]
+sort   = ["state", "priority"]                       # "state": the order of states
+
+[[shortcut.areas]]
+name  = "Assigned"
+query = "owner:example-user !is:done"
+sort  = ["priority"]
 ```
+
+The query goes to Shortcut as is. Shortcut search ignores `has:` on custom fields, and gives no stories for `owner:me` and for `OR`: use `has`, `missing`, `states`, and your mention name. See [Stories](#stories) for the rules.
 
 ## Run
 
