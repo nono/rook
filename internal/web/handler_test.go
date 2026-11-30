@@ -58,7 +58,7 @@ func serve(t *testing.T, b board.Board, method, path string) (*httptest.Response
 	t.Helper()
 	var repos []string
 	src := func(_ context.Context, repo string) board.Board { repos = append(repos, repo); return b }
-	h := NewHandler(src, func() time.Time { return now }, testIcon)
+	h := NewHandler(src, nil, func() time.Time { return now }, testIcon)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(method, path, nil)
 	req.Host = "127.0.0.1:7878"
@@ -201,7 +201,7 @@ func TestPageEscapesTitle(t *testing.T) {
 
 // DNS rebinding: a page on another domain that resolves to 127.0.0.1 must not read the board.
 func TestRejectsForeignHost(t *testing.T) {
-	h := NewHandler(func(context.Context, string) board.Board { return sampleBoard("x") }, func() time.Time { return now }, testIcon)
+	h := NewHandler(func(context.Context, string) board.Board { return sampleBoard("x") }, nil, func() time.Time { return now }, testIcon)
 	for host, want := range map[string]int{
 		"evil.example:7878": http.StatusMisdirectedRequest,
 		"evil.example":      http.StatusMisdirectedRequest,
@@ -240,7 +240,7 @@ func TestMethodNotAllowed(t *testing.T) {
 }
 
 func TestPageIsNotCached(t *testing.T) {
-	h := NewHandler(func(context.Context, string) board.Board { return sampleBoard("x") }, func() time.Time { return now }, testIcon)
+	h := NewHandler(func(context.Context, string) board.Board { return sampleBoard("x") }, nil, func() time.Time { return now }, testIcon)
 	req := httptest.NewRequest(http.MethodGet, "/github/o/r", nil)
 	req.Host = "127.0.0.1:7878"
 	rec := httptest.NewRecorder()
@@ -317,7 +317,7 @@ func TestLabelTones(t *testing.T) {
 }
 
 func TestFavicon(t *testing.T) {
-	h := NewHandler(func(context.Context, string) board.Board { return sampleBoard("x") }, func() time.Time { return now }, testIcon)
+	h := NewHandler(func(context.Context, string) board.Board { return sampleBoard("x") }, nil, func() time.Time { return now }, testIcon)
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		req := httptest.NewRequest(method, "/favicon.svg", nil)
 		req.Host = "127.0.0.1:7878"

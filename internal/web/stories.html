@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stories · Rook</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 20px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff; color: #1f2937; -webkit-font-smoothing: antialiased; }
+  .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .bar h1 { font-size: 20px; margin: 0; }
+  .bar h1 a { color: inherit; text-decoration: none; }
+  .bar h1 a:hover { text-decoration: underline; }
+  .bar .when { color: #6b7280; font-size: 14px; }
+  .bar button { position: relative; margin-left: auto; font: inherit; font-size: 14px; padding: 4px 12px; border: 0; border-radius: 6px; background: #fff; cursor: pointer; box-shadow: 0 0 0 1px oklch(0 0 0 / .12), 0 1px 2px -1px oklch(0 0 0 / .12), 0 2px 4px 0 oklch(0 0 0 / .04); transition: background-color 150ms ease-out, scale 150ms ease-out; }
+  .bar button::after { content: ""; position: absolute; inset: -6px 0; } /* 40px hit area */
+  .bar button:hover { background: #f3f4f6; }
+  .bar button:active { scale: .96; }
+  .bar button:disabled { cursor: progress; color: #6b7280; }
+  .err { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; font-size: 14px; text-wrap: pretty; }
+
+  /* radius = box radius + padding */
+  section { background: #eef1f5; border-radius: 14px; padding: 8px; margin-bottom: 10px; }
+  .hc { display: flex; align-items: center; gap: 8px; padding: 2px 4px; min-width: 0; }
+  .hc .name { font-size: 16px; font-weight: 700; white-space: nowrap; }
+  .hc .cnt { color: #fff; background: #6b7280; font-size: 12px; font-weight: 700; border-radius: 10px; padding: 1px 8px; font-variant-numeric: tabular-nums; }
+  .hc .hint { color: #4b5563; font-size: 13px; margin-left: 4px; font-family: ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .rows { margin-top: 8px; background: #fff; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.1); overflow: hidden; }
+  .empty { color: #4b5563; font-size: 14px; padding: 8px 12px; font-style: italic; }
+  .sub { font-size: 12px; font-weight: 600; color: #6b7280; padding: 6px 12px 2px; text-transform: uppercase; letter-spacing: .04em; background: #fafafa; border-top: 1px solid #f0f0f0; }
+  .sub:first-child { border-top: 0; }
+
+  .row { position: relative; display: grid; grid-template-columns: 4px 72px 64px minmax(0, 1fr) minmax(0, 180px) 96px 34px minmax(0, 120px) 34px; align-items: center; gap: 10px; padding: 0 10px 0 0; min-height: 34px; border-top: 1px solid #f0f0f0; font-size: 14px; transition: background-color 150ms ease-out; }
+  .rows > .row:first-child { border-top: 0; }
+  .row:has(a.t:hover) { background: #f9fafb; }
+  .row .pbar { align-self: stretch; background: var(--p); }
+  .row a.t { font-weight: 600; color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row a.t:hover { text-decoration: underline; }
+  /* The title link covers the whole row. */
+  .row a.t::after { content: ""; position: absolute; inset: 0; }
+  .row a.t:focus-visible { outline: none; }
+  .row:has(a.t:focus-visible) { outline: 2px solid #2563eb; outline-offset: -2px; }
+  .row [title]:not(a) { position: relative; z-index: 1; }
+  .scid { font-family: ui-monospace, monospace; font-weight: 700; font-size: 12px; color: #5b21b6; white-space: nowrap; }
+  .epic, .others { font-size: 12px; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .age { font-size: 12px; color: #6b7280; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .pill { justify-self: start; display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; border-radius: 3px; padding: 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .pill.prio { background: color-mix(in oklch, var(--p) 18%, white); color: color-mix(in oklch, var(--p) 65%, black); }
+  .pill.prog { background: #fef3c7; color: #92400e; }
+  .pill.rev { background: #ede9fe; color: #5b21b6; }
+  .pill.gry { background: #f3f4f6; color: #374151; }
+  .pill.bug { background: #fee2e2; color: #b91c1c; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1><a href="/">Rook</a> Stories</h1>
+  <span class="when">Data from {{.FetchedAt.Local.Format "2006-01-02 15:04:05"}}</span>
+  <button type="button" onclick="this.disabled = true; this.textContent = 'Refreshing…'; location.reload()">Refresh</button>
+</div>
+{{range .Errors}}<div class="err">{{.}}</div>
+{{end}}
+{{range .Areas}}
+<section>
+  <div class="hc"><span class="name">{{.Name}}</span><span class="cnt">{{.Count}}</span><span class="hint" title="{{.Hint}}">{{.Hint}}</span></div>
+  <div class="rows">
+  {{- if not .Count}}
+    <div class="empty">nothing</div>
+  {{- end}}
+  {{- range .Groups}}
+    {{- if and .State .Rows}}
+    <div class="sub">{{.State}}</div>
+    {{- end}}
+    {{- range .Rows}}
+    <div class="row" style="--p:{{prioColor .Level}}">
+      <span class="pbar"></span>
+      <span>{{if .Priority}}<span class="pill prio">{{.Priority}}</span>{{end}}</span>
+      <span class="scid">sc-{{.ID}}</span>
+      <a class="t" href="{{.URL}}" target="_blank" rel="noopener" title="{{.Name}}">{{.Name}}</a>
+      <span class="epic"{{if .Epic}} title="{{.Epic}}"{{end}}>{{.Epic}}</span>
+      <span class="pill {{stateTone .State}}">{{.State}}</span>
+      <span>{{if eq .Type "bug"}}<span class="pill bug">bug</span>{{end}}</span>
+      <span class="others"{{if .Others}} title="{{range $i, $o := .Others}}{{if $i}}, {{end}}{{$o}}{{end}}"{{end}}>{{range $i, $o := .Others}}{{if $i}}, {{end}}{{$o}}{{end}}</span>
+      <span class="age" title="updated {{age .UpdatedAt}} ago">{{age .UpdatedAt}}</span>
+    </div>
+    {{- end}}
+  {{- end}}
+  </div>
+</section>
+{{end}}
+</body>
+</html>

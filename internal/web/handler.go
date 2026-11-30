@@ -11,10 +11,12 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/nono/rook/internal/board"
 	"github.com/nono/rook/internal/loopback"
+	"github.com/nono/rook/internal/shortcut"
 )
 
 //go:embed page.html
@@ -23,9 +25,38 @@ var pageHTML string
 //go:embed home.html
 var homeHTML string
 
+//go:embed stories.html
+var storiesHTML string
+
 // Source gives the board of a repo, "owner/name". It is called at each page
 // load.
 type Source func(ctx context.Context, repo string) board.Board
+
+// Stories gives the stories page. It is called at each load of /shortcut.
+type Stories func(ctx context.Context) shortcut.Page
+
+// prioColors gives the color of each priority level, highest first. The
+// levels after the last one take the last color.
+var prioColors = []string{"#dc2626", "#ea580c", "#ca8a04", "#2563eb", "#9ca3af"}
+
+// prioColor gives the color of a priority level; -1 is no priority.
+func prioColor(level int) string {
+	if level < 0 {
+		return "#e5e7eb"
+	}
+	return prioColors[min(level, len(prioColors)-1)]
+}
+
+// stateTone gives the CSS class of a state pill.
+func stateTone(state string) string {
+	switch {
+	case strings.EqualFold(state, "In Progress"):
+		return "prog"
+	case strings.EqualFold(state, "In Review"):
+		return "rev"
+	}
+	return "gry"
+}
 
 type groupStyle struct{ Name, Hint, Color string }
 
@@ -74,8 +105,9 @@ func loopbackHost(host string) bool {
 //   - "/": a form to type a repo. With a "repo" query parameter, it redirects
 //     to the page of that repo.
 //   - "/github/{owner}/{repo}": the board of the repo.
+//   - "/shortcut": the stories page, when stories is not nil.
 //   - "/favicon.svg": the SVG icon.
-func NewHandler(src Source, now func() time.Time, icon []byte) http.Handler {
+func NewHandler(src Source, stories Stories, now func() time.Time, icon []byte) http.Handler {
 	page := template.Must(template.New("page").Funcs(template.FuncMap{
 		"age":       func(t time.Time) string { return shortAge(now().Sub(t)) },
 		"group":     func(g board.Group) groupStyle { return groupStyles[g] },
@@ -83,17 +115,26 @@ func NewHandler(src Source, now func() time.Time, icon []byte) http.Handler {
 		"stateWord": func(s board.ReviewerState) string { return stateWords[s] },
 	}).Parse(pageHTML))
 	home := template.Must(template.New("home").Parse(homeHTML))
+	storiesPage := template.Must(template.New("stories").Funcs(template.FuncMap{
+		"age":       func(t time.Time) string { return shortAge(now().Sub(t)) },
+		"prioColor": prioColor,
+		"stateTone": stateTone,
+	}).Parse(storiesHTML))
+	type homeData struct {
+		Err     string
+		Stories bool
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		if !r.URL.Query().Has("repo") {
-			render(w, http.StatusOK, home, struct{ Err string }{})
+			render(w, http.StatusOK, home, homeData{Stories: stories != nil})
 			return
 		}
 		in := r.URL.Query().Get("repo")
 		owner, name, ok := parseRepo(in)
 		if !ok {
-			render(w, http.StatusBadRequest, home, struct{ Err string }{fmt.Sprintf("want \"owner/name\" or a GitHub URL: %q", in)})
+			render(w, http.StatusBadRequest, home, homeData{fmt.Sprintf("want \"owner/name\" or a GitHub URL: %q", in), stories != nil})
 			return
 		}
 		http.Redirect(w, r, "/github/"+owner+"/"+name, http.StatusSeeOther)
@@ -111,6 +152,12 @@ func NewHandler(src Source, now func() time.Time, icon []byte) http.Handler {
 			board.Board
 		}{repo, src(r.Context(), repo)})
 	})
+	if stories != nil {
+		mux.HandleFunc("GET /shortcut", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store") // each load must read fresh data
+			render(w, http.StatusOK, storiesPage, stories(r.Context()))
+		})
+	}
 	mux.HandleFunc("GET /favicon.svg", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml")
 		_, _ = w.Write(icon)

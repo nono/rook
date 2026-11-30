@@ -16,6 +16,7 @@
   button { font: inherit; font-size: 14px; padding: 6px 14px; border: 0; border-radius: 6px; background: #fff; cursor: pointer; box-shadow: 0 0 0 1px oklch(0 0 0 / .12), 0 1px 2px -1px oklch(0 0 0 / .12), 0 2px 4px 0 oklch(0 0 0 / .04); transition: background-color 150ms ease-out, scale 150ms ease-out; }
   button:hover { background: #f3f4f6; }
   button:active { scale: .96; }
+  p { font-size: 14px; } p a { color: #2563eb; }
 </style>
 </head>
 <body>
@@ -26,5 +27,6 @@
   <input name="repo" required autofocus spellcheck="false" autocomplete="off" aria-label="Repo" placeholder="owner/name or GitHub URL">
   <button type="submit">Open</button>
 </form>
-</body>
+{{if .Stories}}<p><a href="/shortcut">Shortcut stories</a></p>
+{{end}}</body>
 </html>

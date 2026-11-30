@@ -92,7 +92,7 @@ func serve(ctx context.Context, cfgPath string) error {
 		return err
 	}
 	log.Printf("rook: http://%s/ (user %s)", ln.Addr(), me)
-	return serveHTTP(ctx, ln, web.NewHandler(src, time.Now, icon))
+	return serveHTTP(ctx, ln, web.NewHandler(src, nil, time.Now, icon))
 }
 
 // newSource gives the board of a repo at each page load, within loadTimeout,
