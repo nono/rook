@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -234,5 +235,25 @@ func TestScutRunnerError(t *testing.T) {
 	_, err = scutRunner(context.Background(), "whoami")
 	if err == nil || err.Error() != "scut: plain failure" {
 		t.Fatalf("err = %v, want the first stderr line", err)
+	}
+}
+
+// A user setting of scut for text output must not break rook.
+func TestScutRunnerAsksForJSON(t *testing.T) {
+	fakeScut(t, `echo "$SCUT_OUTPUT"`)
+	t.Setenv("SCUT_OUTPUT", "human")
+	out, err := scutRunner(context.Background(), "whoami")
+	if err != nil || string(out) != "json\n" {
+		t.Fatalf("out %q, err %v; want SCUT_OUTPUT=json", out, err)
+	}
+}
+
+func TestScutRunnerTimeout(t *testing.T) {
+	fakeScut(t, `exec sleep 5`)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := scutRunner(ctx, "whoami")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
 	}
 }

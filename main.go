@@ -155,10 +155,14 @@ func storiesSource(cfg config.Shortcut, run shortcut.Runner) web.Stories {
 func scutRunner(ctx context.Context, args ...string) ([]byte, error) {
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "scut", args...)
+	cmd.Env = append(os.Environ(), "SCUT_OUTPUT=json") // the user can set scut for text output
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err == nil {
 		return out, nil
+	}
+	if ctx.Err() != nil { // the kill gives "signal: killed": tell the cause
+		return nil, fmt.Errorf("scut: %w", ctx.Err())
 	}
 	line, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n")
 	var j struct {

@@ -48,7 +48,7 @@ func (f *fake) run(_ context.Context, args ...string) ([]byte, error) {
 	f.mu.Unlock()
 	switch {
 	case len(args) > 2 && args[0] == "story" && args[1] == "search":
-		return f.search(args[2])
+		return f.search(args[len(args)-1])
 	case len(args) == 3 && args[0] == "field" && args[1] == "values":
 		return f.values()
 	case len(args) == 1 && args[0] == "whoami":
@@ -84,9 +84,9 @@ func TestLoadArgs(t *testing.T) {
 	fields := "id,name,app_url,story_type,workflow_state,epic,owners,fields,updated_at"
 	want := [][]string{
 		{"field", "values", "Priority"},
-		{"story", "search", "owner:example-user !is:done", "--limit", "all", "--fields", fields},
-		{"story", "search", `team:example-team state:"Backlog"`, "--limit", "all", "--fields", fields},
-		{"story", "search", `team:example-team state:"To Do"`, "--limit", "all", "--fields", fields},
+		{"story", "search", "--limit", "all", "--fields", fields, "--", "owner:example-user !is:done"},
+		{"story", "search", "--limit", "all", "--fields", fields, "--", `team:example-team state:"Backlog"`},
+		{"story", "search", "--limit", "all", "--fields", fields, "--", `team:example-team state:"To Do"`},
 		{"whoami"},
 	}
 	got := slices.Clone(f.calls)
@@ -186,5 +186,78 @@ func TestLoadWhoamiCache(t *testing.T) {
 	c.Load(context.Background(), fixed)
 	if n := f.count("whoami"); n != 2 {
 		t.Fatalf("whoami ran %d times, want 2", n)
+	}
+}
+
+// The error of any state search empties the area, not only the first one.
+func TestLoadLaterStateError(t *testing.T) {
+	f := newFake(t)
+	ok := f.search
+	f.search = func(q string) ([]byte, error) {
+		if strings.HasSuffix(q, `state:"To Do"`) {
+			return nil, errors.New("scut: boom")
+		}
+		return ok(q)
+	}
+	p := client(f, config.Area{Name: "A", Query: "q", States: []string{"Backlog", "To Do"}}).Load(context.Background(), fixed)
+	if !reflect.DeepEqual(p.Errors, []string{"A: scut: boom"}) || p.Areas[0].Count != 0 {
+		t.Fatalf("errors %q, count %d", p.Errors, p.Areas[0].Count)
+	}
+}
+
+// The index can lag: a state search can give an old copy of a story that
+// another state search gives as it is now. The copy that matches wins.
+func TestLoadStaleCopy(t *testing.T) {
+	f := newFake(t)
+	f.search = func(q string) ([]byte, error) {
+		state := "In Progress" // old copy, from the Backlog search
+		if strings.HasSuffix(q, `state:"To Do"`) {
+			state = "To Do"
+		}
+		return []byte(`[{"id":9,"name":"x","state":{"name":"` + state + `"},"updated_at":"2026-11-18T09:00:00Z"}]`), nil
+	}
+	p := client(f, config.Area{Name: "A", Query: "q", States: []string{"Backlog", "To Do"}}, config.Area{Name: "B", Query: "r"}).Load(context.Background(), fixed)
+	if p.Areas[0].Count != 1 || p.Areas[1].Count != 0 {
+		t.Fatalf("counts = %d, %d; want 1, 0", p.Areas[0].Count, p.Areas[1].Count)
+	}
+}
+
+// scut gives a null mention_name for an owner that its cache does not know.
+func TestLoadNullMention(t *testing.T) {
+	f := newFake(t)
+	f.search = func(string) ([]byte, error) {
+		return []byte(`[{"id":9,"name":"x","state":{"name":"To Do"},"owners":[{"mention_name":null},{"mention_name":"johndoe"}],"updated_at":"2026-11-18T09:00:00Z"}]`), nil
+	}
+	p := client(f, config.Area{Name: "A", Query: "q"}).Load(context.Background(), fixed)
+	if got := p.Areas[0].Groups[0].Rows[0].Others; !reflect.DeepEqual(got, []string{"johndoe"}) {
+		t.Fatalf("Others = %q, want [johndoe]", got)
+	}
+}
+
+func TestLoadWhoamiEmpty(t *testing.T) {
+	f := newFake(t)
+	f.whoami = func() ([]byte, error) { return []byte(`{}`), nil }
+	c := client(f, config.Area{Name: "A", Query: "q"})
+	p := c.Load(context.Background(), fixed)
+	if len(p.Errors) != 1 || !strings.HasPrefix(p.Errors[0], "whoami: ") {
+		t.Fatalf("errors = %q, want a whoami error", p.Errors)
+	}
+	c.Load(context.Background(), fixed)
+	if n := f.count("whoami"); n != 2 {
+		t.Fatalf("whoami ran %d times, want 2 (retry after an empty name)", n)
+	}
+}
+
+func TestLoadPriorityField(t *testing.T) {
+	f := newFake(t)
+	f.values = func() ([]byte, error) { return []byte(`[{"name":"Now"},{"name":"Later"}]`), nil }
+	f.search = func(string) ([]byte, error) {
+		return []byte(`[{"id":9,"name":"x","state":{"name":"To Do"},"fields":{"Priority":"High","Urgency":"Later"},"updated_at":"2026-11-18T09:00:00Z"}]`), nil
+	}
+	c := client(f, config.Area{Name: "A", Query: "q"})
+	c.Cfg.PriorityField = "Urgency"
+	r := c.Load(context.Background(), fixed).Areas[0].Groups[0].Rows[0]
+	if r.Priority != "Later" || r.Level != 1 {
+		t.Fatalf("priority %q level %d, want Later 1", r.Priority, r.Level)
 	}
 }

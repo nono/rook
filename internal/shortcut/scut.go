@@ -3,6 +3,7 @@ package shortcut
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -88,18 +89,13 @@ func (c *Client) searchArea(ctx context.Context, a config.Area) Result {
 	}
 	wg.Wait()
 
-	seen := map[int]bool{}
+	// A story can come twice: Build takes the first copy that matches.
 	var res Result
 	for i, l := range lists {
 		if errs[i] != nil {
 			return Result{Err: errs[i]}
 		}
-		for _, s := range l {
-			if !seen[s.ID] {
-				seen[s.ID] = true
-				res.Stories = append(res.Stories, s)
-			}
-		}
+		res.Stories = append(res.Stories, l...)
 	}
 	return res
 }
@@ -119,7 +115,8 @@ type jsonStory struct {
 }
 
 func (c *Client) search(ctx context.Context, query string) ([]Story, error) {
-	out, err := c.Run(ctx, "story", "search", query, "--limit", "all", "--fields", searchFields)
+	// "--" keeps a query that starts with "-" from being read as a flag.
+	out, err := c.Run(ctx, "story", "search", "--limit", "all", "--fields", searchFields, "--", query)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +131,9 @@ func (c *Client) search(ctx context.Context, query string) ([]Story, error) {
 			s.Epic = j.Epic.Name
 		}
 		for _, o := range j.Owners {
-			s.Owners = append(s.Owners, o.MentionName)
+			if o.MentionName != "" { // null when scut does not know the member
+				s.Owners = append(s.Owners, o.MentionName)
+			}
 		}
 		stories[i] = s
 	}
@@ -168,6 +167,9 @@ func (c *Client) whoami(ctx context.Context) (string, error) {
 	}
 	if err := json.Unmarshal(out, &w); err != nil {
 		return "", err
+	}
+	if w.MentionName == "" {
+		return "", errors.New("no mention_name in the output")
 	}
 	c.mu.Lock()
 	c.me = w.MentionName

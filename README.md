@@ -32,13 +32,15 @@ The page `/shortcut` shows Shortcut stories in the areas of the `[shortcut]` con
 
 1. a search of the area gives it. With `states`, rook runs one search for each state, with `state:"NAME"` added to the `query`. Without `states`, it runs the `query` once.
 2. with `states`, the state of the story is in the list (case does not count). The search index can be late: a story that moved to another state can match a later area.
-3. each field of `has` has a value, and each field of `missing` has none.
+3. each field of `has` has a value, and each field of `missing` has none. Write the field names exactly as in Shortcut, case included: rook does not check them, and a wrong name has no value in any story.
 
-The sort keys of `sort` apply in order. `"priority"`: the order of the values of the priority field in Shortcut, highest first; a story with no priority, or with a value that is not in the list, goes last. `"state"`: the order of `states`. Then the most recent update goes first, then the lower story ID. When `"state"` is the first sort key, the area has one sub-header for each state that has stories.
+The sort keys of `sort` apply in order. `"priority"`: the order of the values of the priority field in Shortcut, highest first; a story with no priority, or with a value that is not in the list, goes last. `"state"`: the order of `states`. Then the most recent update goes first, then the lower story ID. When `"state"` is the first sort key, the area has one sub-header for each state that has stories. scut keeps the field values in its cache for one hour: a new order of the priority values shows after that time.
 
 The row of a story shows its priority color, ID, title, epic, state, a "bug" label, the owners other than you, and the age of its last update.
 
 If a search of an area fails, the page shows the error and the area shows no stories. A story of that area can then match a later area. rook reads your mention name with `scut whoami` at the first load that works, and keeps it.
+
+Limit: the Shortcut API can give a short list of the custom fields of a story. rook does not check for this, so a field that is not in the list counts as empty for `has` and `missing`.
 
 ## Install
 

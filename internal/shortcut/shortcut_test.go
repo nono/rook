@@ -155,3 +155,15 @@ func TestBuildOthers(t *testing.T) {
 		t.Fatalf("Others = %v", got[0].Groups[0].Rows[0].Others)
 	}
 }
+
+// Sub-headers need "state" as the first sort key.
+func TestBuildStateSecond(t *testing.T) {
+	areas := []config.Area{{Name: "A", States: []string{"In Progress", "In Review"}, Sort: []string{"priority", "state"}}}
+	got := build(areas, ok(st(1, "In Review", "High"), st(2, "In Progress", "Low"), st(3, "In Review", "Low")))
+	if len(got[0].Groups) != 1 || got[0].Groups[0].State != "" {
+		t.Fatalf("groups = %+v, want one group", got[0].Groups)
+	}
+	if !reflect.DeepEqual(ids(got[0]), []int{1, 2, 3}) {
+		t.Fatalf("got %v, want [1 2 3]", ids(got[0]))
+	}
+}

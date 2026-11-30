@@ -147,3 +147,18 @@ func TestStoriesNotConfigured(t *testing.T) {
 		t.Fatal("home page does not link to /shortcut")
 	}
 }
+
+// On a narrow screen, the title must keep its space: the epic and owner
+// columns go away.
+func TestStoriesNarrow(t *testing.T) {
+	i := strings.Index(storiesHTML, "@media (max-width: 900px)")
+	if i < 0 {
+		t.Fatal("no narrow-screen rule")
+	}
+	rule, _, _ := strings.Cut(storiesHTML[i:], "\n  }")
+	for _, want := range []string{".epic", ".others", "display: none", "minmax(120px, 1fr)"} {
+		if !strings.Contains(rule, want) {
+			t.Errorf("narrow-screen rule does not contain %q", want)
+		}
+	}
+}
