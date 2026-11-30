@@ -108,15 +108,16 @@ func loopbackHost(host string) bool {
 //   - "/shortcut": the stories page, when stories is not nil.
 //   - "/favicon.svg": the SVG icon.
 func NewHandler(src Source, stories Stories, now func() time.Time, icon []byte) http.Handler {
+	age := func(t time.Time) string { return shortAge(now().Sub(t)) }
 	page := template.Must(template.New("page").Funcs(template.FuncMap{
-		"age":       func(t time.Time) string { return shortAge(now().Sub(t)) },
+		"age":       age,
 		"group":     func(g board.Group) groupStyle { return groupStyles[g] },
 		"tone":      func(label string) string { return cmp.Or(labelTones[label], "gry") },
 		"stateWord": func(s board.ReviewerState) string { return stateWords[s] },
 	}).Parse(pageHTML))
 	home := template.Must(template.New("home").Parse(homeHTML))
 	storiesPage := template.Must(template.New("stories").Funcs(template.FuncMap{
-		"age":       func(t time.Time) string { return shortAge(now().Sub(t)) },
+		"age":       age,
 		"prioColor": prioColor,
 		"stateTone": stateTone,
 	}).Parse(storiesHTML))

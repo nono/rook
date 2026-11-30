@@ -257,3 +257,18 @@ func TestScutRunnerTimeout(t *testing.T) {
 		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
 	}
 }
+
+func TestStoriesFor(t *testing.T) {
+	if s, err := storiesFor(config.Shortcut{}); s != nil || err != nil {
+		t.Fatalf("no areas: source nil = %v, err %v; want nil, nil", s == nil, err)
+	}
+	areas := config.Shortcut{Areas: []config.Area{{Name: "A", Query: "q"}}}
+	t.Setenv("PATH", t.TempDir())
+	if _, err := storiesFor(areas); err == nil || !strings.Contains(err.Error(), "scut is not in the PATH") {
+		t.Fatalf("no scut: err = %v", err)
+	}
+	fakeScut(t, "exit 0")
+	if s, err := storiesFor(areas); s == nil || err != nil {
+		t.Fatalf("with scut: source nil = %v, err %v", s == nil, err)
+	}
+}

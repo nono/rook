@@ -94,17 +94,16 @@ func serve(ctx context.Context, cfgPath string) error {
 	}
 	client.Me = me
 	src := newSource(client, "/proc", log.Printf, me, cfg)
-	if len(cfg.Shortcut.Areas) > 0 {
-		if _, err := exec.LookPath("scut"); err != nil {
-			return errors.New("scut is not in the PATH: install it, or remove the [shortcut] areas")
-		}
+	stories, err := storiesFor(cfg.Shortcut)
+	if err != nil {
+		return err
 	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		return err
 	}
 	log.Printf("rook: http://%s/ (user %s)", ln.Addr(), me)
-	return serveHTTP(ctx, ln, web.NewHandler(src, storiesSource(cfg.Shortcut, scutRunner), time.Now, icon))
+	return serveHTTP(ctx, ln, web.NewHandler(src, stories, time.Now, icon))
 }
 
 // newSource gives the board of a repo at each page load, within loadTimeout,
@@ -136,6 +135,18 @@ func sessionSource(proc string, logf func(format string, args ...any)) app.Sessi
 	}
 }
 
+// storiesFor gives the stories page with scut, or nil when the config has no
+// areas. It fails when areas are set and scut is not in the PATH.
+func storiesFor(cfg config.Shortcut) (web.Stories, error) {
+	if len(cfg.Areas) == 0 {
+		return nil, nil
+	}
+	if _, err := exec.LookPath("scut"); err != nil {
+		return nil, errors.New("scut is not in the PATH: install it, or remove the [shortcut] areas")
+	}
+	return storiesSource(cfg, scutRunner), nil
+}
+
 // storiesSource gives the stories page at each load, within storiesTimeout.
 // It gives nil when the config has no areas.
 func storiesSource(cfg config.Shortcut, run shortcut.Runner) web.Stories {
@@ -150,8 +161,9 @@ func storiesSource(cfg config.Shortcut, run shortcut.Runner) web.Stories {
 	}
 }
 
-// scutRunner runs scut and gives its stdout. Its error holds the "error" of
-// the JSON that scut writes to stderr, else the first line of stderr.
+// scutRunner runs scut and gives its stdout. Its error holds the first line
+// of the "error" of the JSON that scut writes to stderr, else the first line
+// of stderr.
 func scutRunner(ctx context.Context, args ...string) ([]byte, error) {
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "scut", args...)
@@ -169,7 +181,7 @@ func scutRunner(ctx context.Context, args ...string) ([]byte, error) {
 		Error string `json:"error"`
 	}
 	if json.Unmarshal([]byte(line), &j) == nil && j.Error != "" {
-		line = j.Error
+		line, _, _ = strings.Cut(j.Error, "\n")
 	}
 	if line == "" {
 		return nil, fmt.Errorf("scut: %w", err)

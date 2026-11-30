@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"sync"
 	"time"
 
@@ -20,8 +19,15 @@ type Runner func(ctx context.Context, args ...string) ([]byte, error)
 // Page is the content of the stories page.
 type Page struct {
 	Areas     []Area
-	Errors    []string
+	Errors    []Error
 	FetchedAt time.Time
+}
+
+// Error is a scut call that failed. Source is the name of the area,
+// "priority field" or "whoami".
+type Error struct {
+	Source string
+	Err    string
 }
 
 // Client reads the stories of the areas of Cfg with Run.
@@ -29,8 +35,9 @@ type Client struct {
 	Run Runner
 	Cfg config.Shortcut
 
-	mu sync.Mutex
-	me string // set after the first whoami that works
+	mu      sync.Mutex
+	me      string     // set after the first whoami that works
+	whoamis sync.Mutex // one whoami call at a time
 }
 
 // Load runs all the scut calls in parallel and builds the page.
@@ -52,17 +59,17 @@ func (c *Client) Load(ctx context.Context, now func() time.Time) Page {
 	}
 	wg.Wait()
 
-	var errs []string
+	var errs []Error
 	for i, r := range results {
 		if r.Err != nil {
-			errs = append(errs, c.Cfg.Areas[i].Name+": "+firstLine(r.Err))
+			errs = append(errs, Error{c.Cfg.Areas[i].Name, r.Err.Error()})
 		}
 	}
 	if prioErr != nil {
-		errs = append(errs, "priority field: "+firstLine(prioErr))
+		errs = append(errs, Error{"priority field", prioErr.Error()})
 	}
 	if meErr != nil {
-		errs = append(errs, "whoami: "+firstLine(meErr))
+		errs = append(errs, Error{"whoami", meErr.Error()})
 	}
 	return Page{
 		Areas:     Build(c.Cfg.Areas, results, c.Cfg.PriorityField, priorities, me),
@@ -156,8 +163,17 @@ func (c *Client) priorities(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
-// whoami gives my mention name, and keeps it for the next loads.
+// whoami gives my mention name, and keeps it for the next loads. A load that
+// waits for the call of another load uses its result.
 func (c *Client) whoami(ctx context.Context) (string, error) {
+	c.whoamis.Lock()
+	defer c.whoamis.Unlock()
+	c.mu.Lock()
+	me := c.me
+	c.mu.Unlock()
+	if me != "" {
+		return me, nil
+	}
 	out, err := c.Run(ctx, "whoami")
 	if err != nil {
 		return "", err
@@ -175,9 +191,4 @@ func (c *Client) whoami(ctx context.Context) (string, error) {
 	c.me = w.MentionName
 	c.mu.Unlock()
 	return w.MentionName, nil
-}
-
-func firstLine(err error) string {
-	s, _, _ := strings.Cut(err.Error(), "\n")
-	return s
 }

@@ -1,6 +1,6 @@
 # Rook
 
-Rook is a local web page that sorts the open pull requests of a GitHub repo into five groups. Each repo has its own page. It tells you what to do next and what waits for someone else.
+Rook is a local web page that sorts the open pull requests of a GitHub repo into five groups. Each repo has its own page. An other page shows your Shortcut stories in areas (see [Stories](#stories)). It tells you what to do next and what waits for someone else.
 
 ## Groups
 
@@ -124,7 +124,7 @@ RestartSec=30
 WantedBy=default.target
 ```
 
-Rook runs `gh` at start, `git` at each page load, and `scut` at each load of the stories page. If `gh`, `git` or `scut` is not in the PATH that `systemctl --user show-environment` gives, add its directory to the unit, for example `Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin`.
+Rook runs `gh` at start, `git` at each load of a repo page, and `scut` at each load of the stories page. If `gh`, `git` or `scut` is not in the PATH that `systemctl --user show-environment` gives, add its directory to the unit, for example `Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin`.
 
 If rook cannot start (network or `gh` not ready at login, or an error in the config), it stops and systemd starts it again 30 s later, with no end. For an error that does not go away, such as a bad config, read the cause with `journalctl --user -u rook`, fix it, and run `systemctl --user restart rook`.
 

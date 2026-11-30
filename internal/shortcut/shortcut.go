@@ -56,8 +56,8 @@ type Result struct {
 
 // Build sorts the stories into the areas. results[i] holds the stories of
 // areas[i]. A story goes into the first area that matches. priorities gives
-// the values of the priority field, highest first. A story of me is not in
-// Others.
+// the values of the priority field, highest first. Others holds the owners
+// without me.
 func Build(areas []config.Area, results []Result, priorityField string, priorities []string, me string) []Area {
 	taken := map[int]bool{}
 	out := make([]Area, len(areas))
@@ -120,9 +120,9 @@ func compare(a config.Area, x, y Row) int {
 	for _, k := range a.Sort {
 		var c int
 		switch k {
-		case "priority":
+		case config.SortPriority:
 			c = cmp.Compare(levelKey(x.Level), levelKey(y.Level))
-		case "state":
+		case config.SortState:
 			c = cmp.Compare(stateIndex(a, x.State), stateIndex(a, y.State))
 		}
 		if c != 0 {
@@ -146,7 +146,7 @@ func levelKey(level int) int {
 // groups gives one group for each state with rows, in the order of States,
 // when the first sort key is "state". Else it gives one group with all rows.
 func groups(a config.Area, rows []Row) []Group {
-	if len(a.Sort) == 0 || a.Sort[0] != "state" {
+	if len(a.Sort) == 0 || a.Sort[0] != config.SortState {
 		return []Group{{Rows: rows}}
 	}
 	var out []Group
@@ -160,9 +160,6 @@ func groups(a config.Area, rows []Row) []Group {
 		if len(g) > 0 {
 			out = append(out, Group{State: state, Rows: g})
 		}
-	}
-	if len(out) == 0 {
-		out = []Group{{}}
 	}
 	return out
 }

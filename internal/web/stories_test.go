@@ -120,7 +120,7 @@ func TestStoriesStateTone(t *testing.T) {
 
 func TestStoriesPageError(t *testing.T) {
 	p := samplePage()
-	p.Errors = []string{"Priority: boom"}
+	p.Errors = []shortcut.Error{{Source: "Priority", Err: "boom"}}
 	body := serveStories(t, pageOf(p), "/shortcut").Body.String()
 	if strings.Count(body, `class="err"`) != 1 || !strings.Contains(body, "Priority: boom") || !strings.Contains(body, "sc-11") {
 		t.Fatal("want one error bar and the other rows")

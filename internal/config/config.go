@@ -30,6 +30,12 @@ type Shortcut struct {
 	Areas         []Area `toml:"areas"`
 }
 
+// The sort keys of an area.
+const (
+	SortPriority = "priority"
+	SortState    = "state"
+)
+
 // Area is one area of the stories page. See the README for the keys.
 type Area struct {
 	Name    string   `toml:"name"`
@@ -101,8 +107,8 @@ func (s Shortcut) check() error {
 		names[a.Name] = true
 		for _, k := range a.Sort {
 			switch k {
-			case "priority":
-			case "state":
+			case SortPriority:
+			case SortState:
 				if len(a.States) == 0 {
 					return fmt.Errorf("area %q: sort \"state\" needs states", a.Name)
 				}

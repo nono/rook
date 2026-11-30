@@ -57,12 +57,12 @@ func (f *fake) run(_ context.Context, args ...string) ([]byte, error) {
 	return nil, errors.New("unknown call: " + strings.Join(args, " "))
 }
 
-func (f *fake) count(first string) int {
+func (f *fake) whoamiCalls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	n := 0
 	for _, c := range f.calls {
-		if c[0] == first {
+		if c[0] == "whoami" {
 			n++
 		}
 	}
@@ -132,13 +132,13 @@ func TestLoadSearchError(t *testing.T) {
 	ok := f.search
 	f.search = func(q string) ([]byte, error) {
 		if q == "qa" {
-			return nil, errors.New("scut: bad query\nmore")
+			return nil, errors.New("scut: bad query")
 		}
 		return ok(q)
 	}
 	p := client(f, config.Area{Name: "A", Query: "qa"}, config.Area{Name: "B", Query: "qb"}).Load(context.Background(), fixed)
-	if !reflect.DeepEqual(p.Errors, []string{"A: scut: bad query"}) {
-		t.Fatalf("errors = %q", p.Errors)
+	if !reflect.DeepEqual(p.Errors, []Error{{"A", "scut: bad query"}}) {
+		t.Fatalf("errors = %v", p.Errors)
 	}
 	if p.Areas[0].Count != 0 || p.Areas[1].Count != 2 {
 		t.Fatalf("counts = %d, %d", p.Areas[0].Count, p.Areas[1].Count)
@@ -149,8 +149,8 @@ func TestLoadBadJSON(t *testing.T) {
 	f := newFake(t)
 	f.search = func(string) ([]byte, error) { return []byte("{"), nil }
 	p := client(f, config.Area{Name: "A", Query: "q"}).Load(context.Background(), fixed)
-	if len(p.Errors) != 1 || !strings.HasPrefix(p.Errors[0], "A: ") {
-		t.Fatalf("errors = %q", p.Errors)
+	if len(p.Errors) != 1 || p.Errors[0].Source != "A" {
+		t.Fatalf("errors = %v", p.Errors)
 	}
 }
 
@@ -158,8 +158,8 @@ func TestLoadPriorityError(t *testing.T) {
 	f := newFake(t)
 	f.values = func() ([]byte, error) { return nil, errors.New("no field") }
 	p := client(f, config.Area{Name: "A", Query: "q"}).Load(context.Background(), fixed)
-	if !reflect.DeepEqual(p.Errors, []string{"priority field: no field"}) {
-		t.Fatalf("errors = %q", p.Errors)
+	if !reflect.DeepEqual(p.Errors, []Error{{"priority field", "no field"}}) {
+		t.Fatalf("errors = %v", p.Errors)
 	}
 	for _, r := range p.Areas[0].Groups[0].Rows {
 		if r.Level != -1 {
@@ -175,16 +175,16 @@ func TestLoadWhoamiCache(t *testing.T) {
 	c := client(f, config.Area{Name: "A", Query: "q", Sort: []string{"priority"}})
 
 	p := c.Load(context.Background(), fixed)
-	if !reflect.DeepEqual(p.Errors, []string{"whoami: keyring locked"}) || len(p.Areas[0].Groups[0].Rows[0].Others) != 2 {
-		t.Fatalf("load 1: errors %q, others %v", p.Errors, p.Areas[0].Groups[0].Rows[0].Others)
+	if !reflect.DeepEqual(p.Errors, []Error{{"whoami", "keyring locked"}}) || len(p.Areas[0].Groups[0].Rows[0].Others) != 2 {
+		t.Fatalf("load 1: errors %v, others %v", p.Errors, p.Areas[0].Groups[0].Rows[0].Others)
 	}
 	f.whoami = works
 	p = c.Load(context.Background(), fixed)
 	if len(p.Errors) != 0 || !reflect.DeepEqual(p.Areas[0].Groups[0].Rows[0].Others, []string{"johndoe"}) {
-		t.Fatalf("load 2: errors %q, others %v", p.Errors, p.Areas[0].Groups[0].Rows[0].Others)
+		t.Fatalf("load 2: errors %v, others %v", p.Errors, p.Areas[0].Groups[0].Rows[0].Others)
 	}
 	c.Load(context.Background(), fixed)
-	if n := f.count("whoami"); n != 2 {
+	if n := f.whoamiCalls(); n != 2 {
 		t.Fatalf("whoami ran %d times, want 2", n)
 	}
 }
@@ -200,8 +200,8 @@ func TestLoadLaterStateError(t *testing.T) {
 		return ok(q)
 	}
 	p := client(f, config.Area{Name: "A", Query: "q", States: []string{"Backlog", "To Do"}}).Load(context.Background(), fixed)
-	if !reflect.DeepEqual(p.Errors, []string{"A: scut: boom"}) || p.Areas[0].Count != 0 {
-		t.Fatalf("errors %q, count %d", p.Errors, p.Areas[0].Count)
+	if !reflect.DeepEqual(p.Errors, []Error{{"A", "scut: boom"}}) || p.Areas[0].Count != 0 {
+		t.Fatalf("errors %v, count %d", p.Errors, p.Areas[0].Count)
 	}
 }
 
@@ -239,11 +239,11 @@ func TestLoadWhoamiEmpty(t *testing.T) {
 	f.whoami = func() ([]byte, error) { return []byte(`{}`), nil }
 	c := client(f, config.Area{Name: "A", Query: "q"})
 	p := c.Load(context.Background(), fixed)
-	if len(p.Errors) != 1 || !strings.HasPrefix(p.Errors[0], "whoami: ") {
-		t.Fatalf("errors = %q, want a whoami error", p.Errors)
+	if len(p.Errors) != 1 || p.Errors[0].Source != "whoami" {
+		t.Fatalf("errors = %v, want a whoami error", p.Errors)
 	}
 	c.Load(context.Background(), fixed)
-	if n := f.count("whoami"); n != 2 {
+	if n := f.whoamiCalls(); n != 2 {
 		t.Fatalf("whoami ran %d times, want 2 (retry after an empty name)", n)
 	}
 }
@@ -259,5 +259,54 @@ func TestLoadPriorityField(t *testing.T) {
 	r := c.Load(context.Background(), fixed).Areas[0].Groups[0].Rows[0]
 	if r.Priority != "Later" || r.Level != 1 {
 		t.Fatalf("priority %q level %d, want Later 1", r.Priority, r.Level)
+	}
+}
+
+// Two loads that start before whoami ends share one whoami call.
+func TestLoadWhoamiOnce(t *testing.T) {
+	f := newFake(t)
+	works := f.whoami
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	f.whoami = func() ([]byte, error) {
+		once.Do(func() { close(started) })
+		<-release
+		return works()
+	}
+	c := client(f, config.Area{Name: "A", Query: "q"})
+	var wg sync.WaitGroup
+	wg.Go(func() { c.Load(context.Background(), fixed) })
+	<-started
+	wg.Go(func() { c.Load(context.Background(), fixed) })
+	for end := time.Now().Add(200 * time.Millisecond); time.Now().Before(end) && f.whoamiCalls() < 2; {
+		time.Sleep(5 * time.Millisecond)
+	}
+	close(release)
+	wg.Wait()
+	if n := f.whoamiCalls(); n != 1 {
+		t.Fatalf("whoami ran %d times, want 1", n)
+	}
+}
+
+// The searches of the states of an area run at the same time.
+func TestLoadStatesInParallel(t *testing.T) {
+	f := newFake(t)
+	ok := f.search
+	var arrived sync.WaitGroup
+	arrived.Add(2)
+	both := make(chan struct{})
+	go func() { arrived.Wait(); close(both) }()
+	f.search = func(q string) ([]byte, error) {
+		arrived.Done()
+		select {
+		case <-both:
+			return ok(q)
+		case <-time.After(2 * time.Second):
+			return nil, errors.New("the other state search did not start")
+		}
+	}
+	p := client(f, config.Area{Name: "A", Query: "q", States: []string{"Backlog", "To Do"}}).Load(context.Background(), fixed)
+	if len(p.Errors) != 0 {
+		t.Fatalf("errors = %v", p.Errors)
 	}
 }

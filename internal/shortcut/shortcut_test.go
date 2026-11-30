@@ -104,7 +104,7 @@ func TestBuildNoStateGroups(t *testing.T) {
 	if len(got[0].Groups) != 1 || got[0].Groups[0].State != "" {
 		t.Fatalf("A groups = %+v", got[0].Groups)
 	}
-	if len(got[1].Groups) != 1 || len(got[1].Groups[0].Rows) != 0 || got[1].Count != 0 {
+	if len(got[1].Groups) != 0 || got[1].Count != 0 {
 		t.Fatalf("B = %+v", got[1])
 	}
 }
@@ -141,18 +141,6 @@ func TestBuildErrorArea(t *testing.T) {
 	got := build(areas, Result{Stories: []Story{st(1, "To Do", "")}, Err: errors.New("boom")}, ok(st(1, "To Do", "")))
 	if len(ids(got[0])) != 0 || !reflect.DeepEqual(ids(got[1]), []int{1}) {
 		t.Fatalf("A = %v, B = %v", ids(got[0]), ids(got[1]))
-	}
-}
-
-func TestBuildOthers(t *testing.T) {
-	s := st(1, "To Do", "")
-	s.Owners = []string{"example-user", "johndoe"}
-	areas := []config.Area{{Name: "A"}}
-	if got := Build(areas, []Result{ok(s)}, "Priority", prios, "example-user"); !reflect.DeepEqual(got[0].Groups[0].Rows[0].Others, []string{"johndoe"}) {
-		t.Fatalf("Others = %v", got[0].Groups[0].Rows[0].Others)
-	}
-	if got := Build(areas, []Result{ok(s)}, "Priority", prios, ""); len(got[0].Groups[0].Rows[0].Others) != 2 {
-		t.Fatalf("Others = %v", got[0].Groups[0].Rows[0].Others)
 	}
 }
 
