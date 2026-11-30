@@ -26,6 +26,20 @@ A Claude Code session is a `claude` process whose directory is a git checkout of
 
 Each card of your PRs, drafts included, shows the CodeRabbit logo and a count when the PR has unresolved review threads that CodeRabbit started. A thread that you replied to counts until it is resolved. The logo does not change the group. Only the last 10 threads of a PR count: more threads make each page load cost more of the GitHub rate limit.
 
+## Stories
+
+The page `/shortcut` shows Shortcut stories in the areas of the `[shortcut]` config, from top to bottom in config order. Each story goes into the first area that matches. A story matches an area when:
+
+1. a search of the area gives it. With `states`, rook runs one search for each state, with `state:"NAME"` added to the `query`. Without `states`, it runs the `query` once.
+2. with `states`, the state of the story is in the list (case does not count). The search index can be late: a story that moved to another state can match a later area.
+3. each field of `has` has a value, and each field of `missing` has none.
+
+The sort keys of `sort` apply in order. `"priority"`: the order of the values of the priority field in Shortcut, highest first; a story with no priority, or with a value that is not in the list, goes last. `"state"`: the order of `states`. Then the most recent update goes first, then the lower story ID. When `"state"` is the first sort key, the area has one sub-header for each state that has stories.
+
+The row of a story shows its priority color, ID, title, epic, state, a "bug" label, the owners other than you, and the age of its last update.
+
+If a search of an area fails, the page shows the error and the area shows no stories. A story of that area can then match a later area. rook reads your mention name with `scut whoami` at the first load that works, and keeps it.
+
 ## Install
 
 ```sh
