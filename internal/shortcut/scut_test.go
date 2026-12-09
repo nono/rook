@@ -81,7 +81,7 @@ func TestLoadArgs(t *testing.T) {
 		config.Area{Name: "A", Query: "team:example-team", States: []string{"Backlog", "To Do"}},
 		config.Area{Name: "B", Query: "owner:example-user !is:done"})
 	c.Load(context.Background(), fixed)
-	fields := "id,name,app_url,story_type,workflow_state,epic,owners,fields,updated_at"
+	fields := "id,name,app_url,story_type,workflow_state,epic,owners,fields,updated_at,blocked"
 	want := [][]string{
 		{"field", "values", "Priority"},
 		{"story", "search", "--limit", "all", "--fields", fields, "--", "owner:example-user !is:done"},
@@ -109,13 +109,14 @@ func TestLoadParse(t *testing.T) {
 			Epic: "Example epic", Owners: []string{"example-user", "johndoe"},
 			Fields:    map[string]string{"Priority": "High", "Technical Area": "Back end"},
 			UpdatedAt: time.Date(2026, 11, 18, 9, 17, 17, 758000000, time.UTC),
+			Blocked:   true,
 		},
 		Priority: "High", Level: 1, Others: []string{"johndoe"},
 	}
 	if len(rows) != 2 || !reflect.DeepEqual(rows[0], want) {
 		t.Fatalf("rows[0] = %+v\nwant %+v", rows[0], want)
 	}
-	if rows[1].Epic != "" || rows[1].Level != -1 || rows[1].Type != "feature" {
+	if rows[1].Epic != "" || rows[1].Level != -1 || rows[1].Type != "feature" || rows[1].Blocked {
 		t.Fatalf("rows[1] = %+v", rows[1])
 	}
 }

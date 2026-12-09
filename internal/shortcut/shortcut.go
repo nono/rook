@@ -23,6 +23,7 @@ type Story struct {
 	Owners    []string
 	Fields    map[string]string
 	UpdatedAt time.Time
+	Blocked   bool // a blocker story is not done
 }
 
 // Row is a story of an area, with its priority.

@@ -11,7 +11,7 @@ import (
 )
 
 // searchFields are the story fields that rook asks scut for.
-const searchFields = "id,name,app_url,story_type,workflow_state,epic,owners,fields,updated_at"
+const searchFields = "id,name,app_url,story_type,workflow_state,epic,owners,fields,updated_at,blocked"
 
 // Runner runs scut with args and gives its stdout.
 type Runner func(ctx context.Context, args ...string) ([]byte, error)
@@ -119,6 +119,7 @@ type jsonStory struct {
 	} `json:"owners"`
 	Fields    map[string]string `json:"fields"`
 	UpdatedAt time.Time         `json:"updated_at"`
+	Blocked   bool              `json:"blocked"`
 }
 
 func (c *Client) search(ctx context.Context, query string) ([]Story, error) {
@@ -133,7 +134,7 @@ func (c *Client) search(ctx context.Context, query string) ([]Story, error) {
 	}
 	stories := make([]Story, len(list))
 	for i, j := range list {
-		s := Story{ID: j.ID, Name: j.Name, URL: j.URL, Type: j.Type, State: j.State.Name, Fields: j.Fields, UpdatedAt: j.UpdatedAt}
+		s := Story{ID: j.ID, Name: j.Name, URL: j.URL, Type: j.Type, State: j.State.Name, Fields: j.Fields, UpdatedAt: j.UpdatedAt, Blocked: j.Blocked}
 		if j.Epic != nil {
 			s.Epic = j.Epic.Name
 		}

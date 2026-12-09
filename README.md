@@ -36,7 +36,7 @@ The page `/shortcut` shows Shortcut stories in the areas of the `[shortcut]` con
 
 The sort keys of `sort` apply in order. `"priority"`: the order of the values of the priority field in Shortcut, highest first; a story with no priority, or with a value that is not in the list, goes last. `"state"`: the order of `states`. Then the most recent update goes first, then the lower story ID. When `"state"` is the first sort key, the area has one sub-header for each state that has stories. scut keeps the field values in its cache for one hour: a new order of the priority values shows after that time.
 
-The row of a story shows its priority color, ID, title, epic, state, a "bug" label, the owners other than you, and the age of its last update.
+The row of a story shows its priority color, ID, title, epic, state, a "bug" label, a "blocked" label when a story that blocks it is not done, the owners other than you, and the age of its last update.
 
 If a search of an area fails, the page shows the error and the area shows no stories. A story of that area can then match a later area. rook reads your mention name with `scut whoami` at the first load that works, and keeps it.
 

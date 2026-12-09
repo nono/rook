@@ -26,6 +26,7 @@ func samplePage() shortcut.Page {
 	r := sampleRow(4702, "Batch the stock updates", "To Do", 1, "High")
 	r.URL = "https://app.shortcut.com/example-ws/story/4702"
 	r.Type = "bug"
+	r.Blocked = true
 	r.Epic = "Example epic"
 	r.Others = []string{"johndoe"}
 	return shortcut.Page{
@@ -70,12 +71,15 @@ func TestStoriesPage(t *testing.T) {
 		"<title>Stories · Rook</title>", `<a href="/">Rook</a>`, "Refresh",
 		"Data from " + now.Local().Format("2006-01-02 15:04:05"),
 		"sc-4702", `href="https://app.shortcut.com/example-ws/story/4702" target="_blank" rel="noopener"`,
-		`title="Batch the stock updates"`, ">High<", "Example epic", ">To Do<", ">bug<", "johndoe", "12d",
+		`title="Batch the stock updates"`, ">High<", "Example epic", ">To Do<", ">bug<", ">blocked<", "johndoe", "12d",
 		`team:example-team technical-area:&#34;back end&#34;`, "nothing",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body does not contain %q", want)
 		}
+	}
+	if n := strings.Count(body, ">blocked<"); n != 1 {
+		t.Errorf("%d blocked pills, want 1", n)
 	}
 }
 

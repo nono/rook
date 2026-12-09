@@ -31,10 +31,10 @@
   .sub { font-size: 12px; font-weight: 600; color: #6b7280; padding: 6px 12px 2px; text-transform: uppercase; letter-spacing: .04em; background: #fafafa; border-top: 1px solid #f0f0f0; }
   .sub:first-child { border-top: 0; }
 
-  .row { position: relative; display: grid; grid-template-columns: 4px 72px 64px minmax(0, 1fr) minmax(0, 180px) 96px 44px minmax(0, 120px) 34px; align-items: center; gap: 10px; padding: 0 10px 0 0; min-height: 34px; border-top: 1px solid #f0f0f0; font-size: 14px; transition: background-color 150ms ease-out; }
+  .row { position: relative; display: grid; grid-template-columns: 4px 72px 64px minmax(0, 1fr) minmax(0, 180px) 96px 44px 72px minmax(0, 120px) 34px; align-items: center; gap: 10px; padding: 0 10px 0 0; min-height: 34px; border-top: 1px solid #f0f0f0; font-size: 14px; transition: background-color 150ms ease-out; }
   .rows > .row:first-child { border-top: 0; }
   @media (max-width: 900px) {
-    .row { grid-template-columns: 4px 72px 64px minmax(120px, 1fr) 96px 44px 34px; }
+    .row { grid-template-columns: 4px 72px 64px minmax(120px, 1fr) 96px 44px 72px 34px; }
     .row .epic, .row .others { display: none; }
   }
   .row:has(a.t:hover) { background: #f9fafb; }
@@ -54,7 +54,7 @@
   .pill.prog { background: #fef3c7; color: #92400e; }
   .pill.rev { background: #ede9fe; color: #5b21b6; }
   .pill.gry { background: #f3f4f6; color: #374151; }
-  .pill.bug { background: #fee2e2; color: #b91c1c; }
+  .pill.bug, .pill.blk { background: #fee2e2; color: #b91c1c; }
 </style>
 </head>
 <body>
@@ -85,6 +85,7 @@
       <span class="epic"{{if .Epic}} title="{{.Epic}}"{{end}}>{{.Epic}}</span>
       <span class="pill {{stateTone .State}}">{{.State}}</span>
       <span>{{if eq .Type "bug"}}<span class="pill bug">bug</span>{{end}}</span>
+      <span>{{if .Blocked}}<span class="pill blk">blocked</span>{{end}}</span>
       <span class="others"{{if .Others}} title="{{range $i, $o := .Others}}{{if $i}}, {{end}}{{$o}}{{end}}"{{end}}>{{range $i, $o := .Others}}{{if $i}}, {{end}}{{$o}}{{end}}</span>
       <span class="age" title="updated {{age .UpdatedAt}} ago">{{age .UpdatedAt}}</span>
     </div>
